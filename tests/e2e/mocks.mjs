@@ -640,14 +640,15 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 				return send(ok({ song: song(i, id.endsWith('b') ? 'b' : 'a') }));
 			}
 			case 'getStarred2': {
-				const songs = [...state.starred.keys()].map((id) => song(index(id), id.endsWith('b') ? 'b' : 'a'));
-				return send(ok({ starred2: { song: songs, album: [], artist: [] } }));
+				const songs = [...state.starred.keys()].filter((id) => !id.startsWith('al')).map((id) => song(index(id), id.endsWith('b') ? 'b' : 'a'));
+				const albums = [...state.starred.keys()].filter((id) => id.startsWith('al')).map((id) => ({ ...album(index(id)), starred: state.starred.get(id) }));
+				return send(ok({ starred2: { song: songs, album: albums, artist: [] } }));
 			}
 			case 'star':
-				for (const id of p.getAll('id')) state.starred.set(id, new Date().toISOString());
+				for (const id of [...p.getAll('id'), ...p.getAll('albumId')]) state.starred.set(id, new Date().toISOString());
 				return send(ok({}));
 			case 'unstar':
-				for (const id of p.getAll('id')) state.starred.delete(id);
+				for (const id of [...p.getAll('id'), ...p.getAll('albumId')]) state.starred.delete(id);
 				return send(ok({}));
 			case 'getLyricsBySongId': {
 				const lines = state.lyrics.get(p.get('id'));

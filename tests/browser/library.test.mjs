@@ -694,7 +694,23 @@ describe('the favourites page', () => {
 			assert.ok(Date.now() - before < 1500, `the new order took ${Date.now() - before}ms from memory`);
 			await watching;
 			assert.equal(waited, false, 'a wait was drawn for a list held in memory');
+
+			// A favourite album drops the held list, so the Albums tab reads it again,
+			// slowly: until it arrives the tracks are not shown under its address.
+			const starred = await view.request.post(`${own.url}/api/star`, { data: { id: 'al3', kind: 'album', starred: true }, headers: { origin: own.url } });
+			assert.equal(starred.status(), 200);
+			await page.reload({ waitUntil: 'commit' });
+			await page.locator('main .track').first().waitFor({ timeout: 10_000 });
+			await view.request.post(`${own.url}/api/star`, { data: { id: 'al4', kind: 'album', starred: true }, headers: { origin: own.url } });
+			await page.getByRole('radiogroup', { name: 'Favourite type' }).getByRole('radio', { name: /^Albums/ }).click();
+			await page.waitForURL(/tab=albums/, { waitUntil: 'commit' });
+			await page.getByRole('status', { name: 'Loading favourites' }).waitFor();
+			assert.equal(await page.locator('main .track').count(), 0, 'the tracks stayed under the Albums tab while it loaded');
+			await page.locator('main a[href="/albums/al3"]').first().waitFor({ timeout: 10_000 });
+			assert.equal(await page.locator('main .track').count(), 0, 'the Albums tab shows tracks');
 		} finally {
+			subsonic.state.starred.delete('al3');
+			subsonic.state.starred.delete('al4');
 			subsonic.state.delays.delete('getStarred2');
 			await view.close();
 			await own.stop();

@@ -210,6 +210,18 @@
 		lyricsWindow.toggle(player.current);
 	}
 
+	/*
+	 * On a phone the artwork opens the lyrics in its place, and they close from
+	 * the key in their top corner, as a tap on a line seeks to it. The album is
+	 * a tap on its name. Beside the page the artwork opens the album, as it did.
+	 * A pull of the sheet by the artwork is not a tap (`pullHandlers` cancels it).
+	 */
+	function artTapped(event: MouseEvent) {
+		if (event.defaultPrevented || !player.sheetLayout || !song || song.live) return;
+		event.preventDefault();
+		showLyrics();
+	}
+
 	// From the whole second played, so it ticks in the same frame as the elapsed
 	// time and the seek bar. From the exact time it ticked at the fraction of a
 	// second the duration carries: a second repaint of the panel, and of its
@@ -381,11 +393,18 @@
 <aside class="panel hh-glass hh-glass--deep hh-tint-morph hh-float" aria-label="Now playing">
 	<!--
 		The handle a phone pulls the sheet down by, over the top of the artwork. A
-		tap on it closes the sheet too. It doubles the chevron in the tool row for
-		a finger, so it stays out of the tab order and the accessibility tree.
+		tap on it closes the sheet too, and on a phone it is the button that does:
+		the tool row's place for one holds the volume there (2026-11-28).
 	-->
-	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-	<div class="grabber" aria-hidden="true" onclick={hidePanel} {...pullHandlers}><span></span></div>
+	<button
+		class="grabber"
+		id={player.sheetLayout ? 'player-hide' : undefined}
+		type="button"
+		aria-label="Hide the player"
+		tabindex={player.sheetLayout ? 0 : -1}
+		onclick={hidePanel}
+		{...pullHandlers}
+	><span></span></button>
 
 	<!-- The stage: artwork, or the queue in its place. -->
 	<div class="stage">
@@ -395,7 +414,7 @@
 				in:lift={{ duration: DUR.state, distance: 14 }}
 				out:lift={{ duration: DUR.hover, distance: 10, leaving: true }}
 			>
-				<LyricsView />
+				<LyricsView onclose={player.sheetLayout ? () => lyricsWindow.close() : null} />
 			</div>
 		{:else if player.queueOpen}
 			<div class="queue" aria-label="Play queue">
@@ -516,13 +535,14 @@
 				class="art layer"
 				style:--duotone={duotone}
 				{...pullHandlers}
+				onclick={artTapped}
 				draggable="false"
 				ondragstart={(event) => event.preventDefault()}
 				in:lift={{ duration: DUR.state, distance: 0 }}
 				out:lift={{ duration: DUR.hover, distance: 0, leaving: true }}
 				href={song?.albumId ? `/albums/${song.albumId}` : '#'}
-				aria-label={song ? 'Open album' : 'Nothing playing'}
-				aria-disabled={song?.albumId ? undefined : 'true'}
+				aria-label={song ? (player.sheetLayout && !song.live ? 'Show the lyrics' : 'Open album') : 'Nothing playing'}
+				aria-disabled={song?.albumId || (player.sheetLayout && song && !song.live) ? undefined : 'true'}
 			>
 				<!--
 					The artwork runs into the panel's own top corners, so it carries
@@ -1083,19 +1103,32 @@
 					</button>
 				</Tip>
 
-				<Tip label="Hide the player">
-					<button
-						id="player-hide"
-						class="tool"
-						onclick={hidePanel}
-						aria-label="Hide the player"
-					>
-						<!-- Down on a phone, where the sheet goes down; right beside the page,
-						     where the panel goes off the right-hand edge. -->
-						<span class="beside"><Icon name="chevron-right" size={18} /></span>
-						<span class="below"><Icon name="chevron-down" size={18} /></span>
-					</button>
-				</Tip>
+				{#if player.sheetLayout}
+					<!-- On a phone the volume, in the place the way down had: the sheet
+					     goes down by its handle or a pull (2026-11-28). -->
+					<Tip label="Volume">
+						<button
+							class="tool"
+							class:on={volumeOpen}
+							onclick={() => (volumeOpen = !volumeOpen)}
+							aria-pressed={volumeOpen}
+							aria-label="Volume"
+						>
+							<Icon name={volumeIcon} size={18} />
+						</button>
+					</Tip>
+				{:else}
+					<Tip label="Hide the player">
+						<button
+							id="player-hide"
+							class="tool"
+							onclick={hidePanel}
+							aria-label="Hide the player"
+						>
+							<Icon name="chevron-right" size={18} />
+						</button>
+					</Tip>
+				{/if}
 			</div>
 		</Tip>
 
@@ -1228,6 +1261,7 @@
 		min-height: 0;
 		overflow: hidden;
 	}
+
 
 	/*
 	 * The arriving view fades up, so the stage does not cut between a cover and
@@ -1910,13 +1944,8 @@
 	}
 
 	/* The phone's handle and its downward chevron; see the narrow rules below. */
-	.grabber,
-	.below {
+	.grabber {
 		display: none;
-	}
-
-	.beside {
-		display: grid;
 	}
 
 	/* ── Narrow ──────────────────────────────────────────────────────── */
@@ -1947,6 +1976,16 @@
 			height: 1.75rem;
 			z-index: 3;
 			touch-action: none;
+			/* A button now, for the keyboard and a screen reader: none of a button's face. */
+			padding: 0;
+			border: 0;
+			background: none;
+			-webkit-tap-highlight-color: transparent;
+		}
+
+		.grabber:focus-visible span {
+			outline: 2px solid var(--accent);
+			outline-offset: 3px;
 		}
 
 		.grabber span {
@@ -1973,14 +2012,6 @@
 
 		.art :global(img) {
 			-webkit-user-drag: none;
-		}
-
-		.beside {
-			display: none;
-		}
-
-		.below {
-			display: grid;
 		}
 	}
 

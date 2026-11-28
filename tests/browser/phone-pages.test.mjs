@@ -228,11 +228,38 @@ describe('finding things on a phone', () => {
 			assert.equal(await playing(), true, 'Back stopped the music');
 			await page.goto(app.url + '/albums/al1', { waitUntil: 'networkidle' });
 
-			// The sheet's row: lyrics, More, the queue and the way down; the rest labelled in More.
+			// The sheet's row: lyrics, More, the queue and the volume; the rest labelled in More.
 			await tap(page.locator('#dock-open'));
 			await page.waitForFunction(() => document.querySelector('.app').classList.contains('player-open'));
 			const tools = await page.locator('aside.panel .tools button').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')));
-			assert.deepEqual(tools, ['Lyrics', 'More', 'Queue', 'Hide the player']);
+			assert.deepEqual(tools, ['Lyrics', 'More', 'Queue', 'Volume']);
+			// The way down is the handle, a button of that name.
+			assert.equal(await page.locator('#player-hide').getAttribute('aria-label'), 'Hide the player');
+			assert.equal(await page.locator('#player-hide').evaluate((node) => node.classList.contains('grabber')), true);
+
+			// The volume folds out its bar.
+			const volume = page.locator('aside.panel .tools').getByRole('button', { name: 'Volume' });
+			const folded = () => page.locator('aside.panel .fold:has(.volume)').evaluate((node) => !node.classList.contains('open') && node.inert);
+			assert.equal(await folded(), true, 'the volume bar is out before it was asked for');
+			await tap(volume);
+			assert.equal(await volume.getAttribute('aria-pressed'), 'true');
+			assert.equal(await folded(), false, 'the volume bar did not fold out');
+			await tap(volume);
+			assert.equal(await folded(), true);
+
+			// The artwork opens the lyrics in its place, and the key in their corner closes them.
+			// Once the sheet has risen (480ms): a tap aimed at it while it moves lands beside it.
+			await page.waitForTimeout(700);
+			await tap(page.locator('aside.panel a.art'));
+			const close = page.locator('aside.panel').getByRole('button', { name: 'Close the lyrics' });
+			await close.waitFor();
+			assert.equal(new URL(page.url()).pathname, '/albums/al1', 'the artwork opened the album');
+			// Once the lyrics have arrived (`--dur-state`).
+			await page.waitForTimeout(400);
+			await tap(close);
+			await page.locator('aside.panel a.art').waitFor();
+			// Gone once the lyrics have faded out.
+			await close.waitFor({ state: 'detached' });
 			await tap(page.locator('aside.panel').getByRole('button', { name: 'More', exact: true }));
 			const more = page.locator('aside.panel').getByRole('group', { name: 'More' });
 			await tap(more.getByRole('button', { name: 'Sleep timer' }));

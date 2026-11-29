@@ -859,6 +859,52 @@ describe('Phosphor', () => {
 	});
 });
 
+describe("Liquid's frost", () => {
+	/*
+	 * Since 2026-11-29 a pane is one even frost: the cover's colour mixed into
+	 * it all the way down, with no grain and no fade, and what floats has a
+	 * rim lit along the top. Accounts start in Liquid.
+	 */
+	test('is glass with no grain or fade, the cover in its ground, and a lit rim on what floats', async () => {
+		subsonic.state.audio = { type: 'audio/wav', body: silentWav(30) };
+		subsonic.state.coverColors.set('al-37', [220, 60, 30]);
+		const { page, problems } = await watchedPage();
+		try {
+			await page.goto(app.url + '/albums/al37', { waitUntil: 'networkidle' });
+			await page.getByRole('button', { name: 'Play Song 37a', exact: true }).click();
+			await page.waitForFunction(() => [...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 0));
+			await page.goto(app.url + '/library', { waitUntil: 'networkidle' });
+			// As long as the room takes to reach the cover's colour.
+			await page.waitForTimeout(2200);
+			const seen = await page.evaluate(() => {
+				const rail = document.querySelector('nav.rail');
+				const tile = document.querySelector('main .way');
+				const wash = getComputedStyle(rail, '::after');
+				// Through a canvas, which reads `color(srgb ...)` as well as `rgb()`.
+				const canvas = document.createElement('canvas').getContext('2d');
+				canvas.fillStyle = getComputedStyle(tile).backgroundColor;
+				canvas.fillRect(0, 0, 1, 1);
+				const [r, , b] = canvas.getImageData(0, 0, 1, 1).data;
+				return {
+					images: [getComputedStyle(rail).backgroundImage, getComputedStyle(tile).backgroundImage],
+					mask: wash.maskImage || wash.webkitMaskImage,
+					warm: r - b,
+					rim: getComputedStyle(rail).boxShadow
+				};
+			});
+			assert.deepEqual(seen.images, ['none', 'none'], 'no grain and no fade on the glass');
+			assert.equal(seen.mask, 'none', "the rail's wash is even, not faded down");
+			assert.ok(seen.warm >= 4, `a tile's ground takes the red cover: ${seen.warm}`);
+			assert.match(seen.rim, /rgba\(255, 255, 255, 0\.3\) 0px 1px 0px 0px inset/, `the rail's rim: ${seen.rim}`);
+		} finally {
+			subsonic.state.audio = null;
+			subsonic.state.coverColors.delete('al-37');
+			await page.close();
+		}
+		assert.deepEqual(problems, []);
+	});
+});
+
 describe('signing in on a slow device', () => {
 	/*
 	 * Svelte sets an input's `value` attribute as it hydrates, over what was

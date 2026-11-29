@@ -146,12 +146,13 @@ export interface UserSettings {
 	 */
 	aurora: 'moving' | 'still' | 'off';
 	/**
-	 * What lights the room behind the glass, while `aurora` has it shown:
-	 * Svelte Bits' LiquidEther, slow colour drifting as in Apple Music (the
-	 * default since 2026-11-29, when the maintainer found the aurora "too
-	 * much"; LightRays was tried the same day and taken out), or the aurora.
+	 * What lights the room behind the glass, while `aurora` has it shown: the
+	 * drift, pools of the cover's colour wandering over minutes (the default
+	 * since 2026-11-30), or the aurora. The maintainer found the aurora "too
+	 * much"; Svelte Bits' LightRays and LiquidEther were tried and taken out
+	 * as too visible. See `Aurora.svelte`.
 	 */
-	backdrop: 'ether' | 'aurora';
+	backdrop: 'drift' | 'aurora';
 	/** Show the technical badge (FLAC 24/96) beside the transport. */
 	showQualityBadge: boolean;
 	/** Grid density on library pages. */
@@ -245,7 +246,7 @@ const DEFAULT_SETTINGS: UserSettings = {
 	// Off until the account turns it on: it shows the other accounts more of it.
 	listeningOtherApps: false,
 	aurora: 'moving',
-	backdrop: 'ether',
+	backdrop: 'drift',
 	showQualityBadge: true,
 	gridSize: 'comfortable',
 	uiScale: '100',
@@ -344,7 +345,7 @@ function sanitizeSettings(input: unknown, base: UserSettings = defaultSettings()
 		crossfadeWithinAlbum: flag('crossfadeWithinAlbum'),
 		normalizeVolume: flag('normalizeVolume'),
 		aurora: pick('aurora', ['moving', 'still', 'off'] as const, base.aurora),
-		backdrop: pick('backdrop', ['ether', 'aurora'] as const, base.backdrop),
+		backdrop: pick('backdrop', ['drift', 'aurora'] as const, base.backdrop),
 		reportPlayback: flag('reportPlayback'),
 		historyDays:
 			raw.historyDays === 0 || raw.historyDays === 90 || raw.historyDays === 365 ? raw.historyDays : base.historyDays,

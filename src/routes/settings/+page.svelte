@@ -87,7 +87,7 @@
 		{ value: 'off', label: 'Off' }
 	] as const;
 	const BACKDROPS = [
-		{ value: 'ether', label: 'Liquid ether' },
+		{ value: 'drift', label: 'Drifting light' },
 		{ value: 'aurora', label: 'Aurora' }
 	] as const;
 	const TRANSITIONS = [

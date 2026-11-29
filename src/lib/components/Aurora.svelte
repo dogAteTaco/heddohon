@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import LiquidEther from './bits/LiquidEther.svelte';
 	import SoftAurora from './bits/SoftAurora.svelte';
 
 	/**
@@ -19,9 +20,24 @@
 	 * does, as the share of the time the page was busy: 108 percent moving at
 	 * full size, 7 percent at a quarter, and 1 to 4 percent still.
 	 */
-	let { still = false }: { still?: boolean } = $props();
+	/*
+	 * Since 2026-11-29 it is by default Svelte Bits' LiquidEther, by
+	 * `backdrop` in settings (the maintainer found the aurora "too much"):
+	 * three colours round the cover's hue drifting into each other, as the
+	 * moving background of Apple Music's lyrics. It takes the same cap, a still
+	 * frame and no pointer. It is a fluid simulation, a pressure solve a frame,
+	 * and costs more than the aurora. LightRays, a beam from the top, was tried
+	 * the same day and taken out ("awful").
+	 *
+	 * At 3 frames a second each frame advances the fluid by the 1/30 second
+	 * the component allows, a tenth of its own pace, and at its defaults the
+	 * flow never built up: a faint smudge after 24 seconds. Its drive is
+	 * raised to make up for it.
+	 */
+	let { still = false, kind = 'ether' }: { still?: boolean; kind?: 'ether' | 'aurora' } = $props();
 
 	let colours = $state<[string, string]>(['#7a8aa8', '#6b7d9c']);
+	let flow = $state<string[]>(['#6b7d9c', '#7a8aa8', '#8a9ab4']);
 	let reduced = $state(false);
 
 	/** An `hsl()` as `#rrggbb`, which the shader takes. */
@@ -40,6 +56,7 @@
 		const s = parseFloat(root.getPropertyValue('--art-s')) || 16;
 		const l = parseFloat(root.getPropertyValue('--art-l')) || 54;
 		colours = [hex(h + 40, s + 14, l + 6), hex(h - 35, s + 14, l + 4)];
+		flow = [hex(h - 30, s + 14, l), hex(h, s + 18, l + 8), hex(h + 30, s + 14, l + 4)];
 	}
 
 	onMount(() => {
@@ -58,4 +75,21 @@
 	});
 </script>
 
-<SoftAurora color1={colours[0]} color2={colours[1]} still={still || reduced} maxFps={3} resolution={0.25} enableMouseInteraction={false} speed={0.15} />
+{#if kind === 'ether'}
+	<LiquidEther
+		colors={flow}
+		still={still || reduced}
+		maxFps={3}
+		interactive={false}
+		autoSpeed={2.5}
+		autoIntensity={5}
+		intensity={1.6}
+		persistence={0.9}
+		resolution={0.25}
+		intro={false}
+		clickBurst={false}
+		maxDevicePixelRatio={0.5}
+	/>
+{:else}
+	<SoftAurora color1={colours[0]} color2={colours[1]} still={still || reduced} maxFps={3} resolution={0.25} enableMouseInteraction={false} speed={0.15} />
+{/if}

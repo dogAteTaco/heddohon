@@ -754,6 +754,21 @@ describe('settings', () => {
 		assert.equal(off.aurora, 'off');
 	});
 
+	test('the room is lit by the liquid ether until an account picks the aurora, and by nothing else', async () => {
+		await asFreshAccount('etherwatcher', async (client) => {
+			assert.equal((await (await client.request('/api/settings')).json()).backdrop, 'ether');
+			assert.match((await client.page('/')).html, /<div class="aurora" data-backdrop="ether"/);
+		});
+		const aurora = await (await user.json('/api/settings', 'PATCH', { backdrop: 'aurora' })).json();
+		assert.equal(aurora.backdrop, 'aurora');
+		for (const refused of ['rays', '"><b>']) {
+			const kept = await (await user.json('/api/settings', 'PATCH', { backdrop: refused })).json();
+			assert.equal(kept.backdrop, 'aurora', `${refused}: an unknown value keeps the one stored`);
+		}
+		const ether = await (await user.json('/api/settings', 'PATCH', { backdrop: 'ether' })).json();
+		assert.equal(ether.backdrop, 'ether');
+	});
+
 	test('the settings page renders, and reads the admin flag once', async () => {
 		subsonic.calls.reset();
 		const { response, html } = await user.page('/settings');

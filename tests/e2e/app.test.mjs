@@ -571,21 +571,21 @@ describe('settings', () => {
 		const LIQUID = `:root,
 [data-theme='dark'] {
 	--bg-base: #0b0c0f;
-	--bg-sunken: #07080a;
-	--bg-surface: #111317;
-	--bg-raised: #181a1f;
-	--bg-hover: #202329;
-	--bg-active: #292c33;
-	--text-strong: #f7f8fa;
-	--text-default: #e1e3e7;
-	--text-muted: #a2a6ae;
-	--text-faint: #767a84;
-	--text-muted-through: #b7b9bd;
-	--text-faint-through: #95979b;
-	--border-hairline: #1f2227;
-	--border-strong: #30343c;
-	--positive: #7fc8a9;
-	--danger: #e0777f;
+	--bg-sunken: #050506;
+	--bg-surface: #1c1c1e;
+	--bg-raised: #2c2c2e;
+	--bg-hover: #3a3a3c;
+	--bg-active: #48484a;
+	--text-strong: #ffffff;
+	--text-default: #ebebf0;
+	--text-muted: #98989f;
+	--text-faint: #808086;
+	--text-muted-through: #b6b6bc;
+	--text-faint-through: #96969c;
+	--border-hairline: #242426;
+	--border-strong: #38383a;
+	--positive: #30d158;
+	--danger: #ff6961;
 }`;
 		const PAPER = `[data-theme='light'] {
 	--bg-base: #f0e7d5;

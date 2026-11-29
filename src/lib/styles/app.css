@@ -238,6 +238,8 @@
 	 * Taken a step darker on 2026-09-25 (ground #101114 to #0b0c0f, panes
 	 * #17191d to #111317), with the text a step brighter: the ground and the
 	 * panes were close enough to the text that the screen sat in a middle band.
+	 * On 2026-11-29 the panes and the text took Apple's dark greys (panes
+	 * #1c1c1e, #2c2c2e, #3a3a3c; secondary text #98989f) over the same ground.
 	 *
 	 * The grounds, the text tones, the edges, `--positive` and `--danger` are
 	 * not written here: they are a theme file, `server/themes/liquid.json`,
@@ -268,22 +270,30 @@
 	--shadow-mid: 0 8px 22px -10px rgb(0 0 0 / 0.7);
 	--shadow-high: 0 24px 56px -26px rgb(0 0 0 / 0.85);
 
-	/* Glass: a translucent base, an artwork wash, and a blur. */
-	--glass-base: 58%;
+	/*
+	 * Glass: a translucent base, an artwork wash, and a blur. Since 2026-11-29
+	 * it is Apple's dark material, after a mockup the maintainer chose: grey
+	 * glass a step lighter than before (58% of #111317 over a backdrop at 0.42
+	 * of its brightness), the colour behind it kept, and a hairline edge.
+	 *
+	 * Over a white cover the pane composites to #444444, where the `through`
+	 * tones hold 4.83:1 and 3.31:1; see the note by `.hh-glass`.
+	 */
+	--glass-base: 64%;
 	--glass-tint: 14%;
 	/*
-	 * The saturation goes down. At 160% the filter did the opposite of dark
+	 * The saturation stays near 1. At 160% the filter did the opposite of dark
 	 * glass, which mutes what is behind it, and the artwork's colour read as a
 	 * light shone at the screen.
 	 */
-	--glass-blur: blur(30px) saturate(88%) brightness(0.42);
+	--glass-blur: blur(40px) saturate(115%) brightness(0.55);
 	/*
 	 * The player is the one pane with content scrolling directly under it, and
 	 * at a 30px blur an album cover behind it was still recognisable. Heavier
 	 * blur, a little more opacity and more attenuation.
 	 */
-	--glass-blur-deep: blur(52px) saturate(82%) brightness(0.36);
-	--glass-base-deep: 66%;
+	--glass-blur-deep: blur(56px) saturate(110%) brightness(0.5);
+	--glass-base-deep: 70%;
 	/* Controls are small panes of the same material rather than grey slabs. */
 	--control-face: color-mix(in srgb, var(--bg-raised) 46%, transparent);
 	--control-blur: blur(14px) saturate(90%) brightness(0.72);
@@ -321,13 +331,31 @@
 	   the shade on the text being looked at. */
 	--glow-text: var(--text-shade);
 	--glow-icon: none;
-	--glass-edge: color-mix(in srgb, #ffffff 14%, transparent);
-	--glass-sheen: rgb(255 255 255 / 0.1);
+	--glass-edge: color-mix(in srgb, #ffffff 10%, transparent);
+	--glass-sheen: rgb(255 255 255 / 0.14);
 	--ambience-strength: 38%;
 	/* A floating panel needs a real shadow to read as lifted off the page. */
 	--float-shadow: 0 22px 48px -24px rgb(0 0 0 / 0.85), 0 2px 10px -4px rgb(0 0 0 / 0.6);
 
 	color-scheme: dark;
+}
+
+/*
+ * Liquid alone, and not the root the block above also matches, which every
+ * theme stands on.
+ */
+[data-theme='dark'] {
+	/* Apple's large titles: bold, drawn a little tight. */
+	--display-weight: 700;
+	--display-tracking: -0.02em;
+
+	/*
+	 * A segmented control's chosen part: a grey raised over the grey track,
+	 * with white type, as iOS draws it, where the other themes fill it with
+	 * the accent (`Segment.svelte`). White on #636366 holds 6.0:1.
+	 */
+	--segment-thumb: #636366;
+	--segment-thumb-text: #ffffff;
 }
 
 /* ── Light: Paper ────────────────────────────────────────────────────────── */
@@ -1352,6 +1380,48 @@ html {
 	}
 }
 
+/*
+ * Liquid's buttons, after Apple's: a grey fill with no edge, round ends, and
+ * the primary one filled with the accent. The grey is iOS's fill for a
+ * control, rgb(118 118 128) at 24%, over the control's own blur. Under
+ * `:where`, so each rule weighs what the one it replaces above does and a
+ * component's own rules for its buttons still win. Phosphor and Paper keep
+ * the rules above.
+ */
+:where([data-theme='dark']) .hh-button {
+	border-color: transparent;
+	border-radius: var(--r-pill);
+	background: rgb(118 118 128 / 0.24);
+}
+
+:where([data-theme='dark']) .hh-button:hover,
+:where([data-theme='dark']) .hh-button:active {
+	border-color: transparent;
+	background: rgb(118 118 128 / 0.34);
+}
+
+:where([data-theme='dark']) .hh-button--primary {
+	background: var(--accent);
+	border-color: var(--accent);
+}
+
+:where([data-theme='dark']) .hh-button--primary:hover,
+:where([data-theme='dark']) .hh-button--primary:active {
+	background: var(--accent-strong);
+	border-color: var(--accent-strong);
+}
+
+:where([data-theme='dark']) .hh-button--ghost,
+:where([data-theme='dark']) .hh-button--ghost:hover {
+	background: transparent;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+	:where([data-theme='dark']) .hh-button:not(.hh-button--primary, .hh-button--ghost) {
+		background: var(--bg-raised);
+	}
+}
+
 /* Fields are panes too — see `.hh-button`. */
 .hh-input {
 	width: 100%;
@@ -1415,6 +1485,12 @@ html {
 	font-family: var(--font-mono);
 	font-variant-numeric: tabular-nums;
 	font-size: 0.8125rem;
+}
+
+/* Liquid writes figures in the interface face, as Apple's do: its tabular
+   figures keep the columns without a typewriter's look. */
+:where([data-theme='dark']) .hh-numeric {
+	font-family: var(--font-ui);
 }
 
 .hh-eyebrow {

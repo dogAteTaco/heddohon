@@ -346,16 +346,17 @@ describe('Terminal, the default theme', () => {
 			dots: await select(page, 'dots').count(),
 			art: await select(page, 'playerArt').count(),
 			aurora: await select(page, 'aurora').count(),
+			backdrop: await select(page, 'backdrop').count(),
 			face: new Map(await optionsOf(select(page, 'font'))).get('manrope')
 		});
 		try {
 			await page.goto(app.url + '/settings', { waitUntil: 'networkidle' });
 			assert.equal(await page.locator('input[name=\"theme\"]').inputValue(), 'terminal');
 			assert.equal(new Map(await optionsOf(select(page, 'theme'))).get('terminal'), 'Terminal');
-			assert.deepEqual(await rows(), { scheme: 1, accent: 1, dots: 1, art: 1, aurora: 0, face: 'JetBrains Mono' });
+			assert.deepEqual(await rows(), { scheme: 1, accent: 1, dots: 1, art: 1, aurora: 0, backdrop: 0, face: 'JetBrains Mono' });
 			// The rows follow the theme picked, and it saves as it is picked.
 			await autosaved(page, () => pick(select(page, 'theme'), 'dark'));
-			assert.deepEqual(await rows(), { scheme: 0, accent: 0, dots: 0, art: 0, aurora: 1, face: 'Manrope' });
+			assert.deepEqual(await rows(), { scheme: 0, accent: 0, dots: 0, art: 0, aurora: 1, backdrop: 1, face: 'Manrope' });
 			// Saved without them on the form, the two keep their stored values:
 			// set behind the page's back, they survive the next save.
 			await settings({ accent: 'cyan', dots: 'medium' });

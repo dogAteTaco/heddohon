@@ -86,6 +86,10 @@
 		{ value: 'still', label: 'Still' },
 		{ value: 'off', label: 'Off' }
 	] as const;
+	const BACKDROPS = [
+		{ value: 'ether', label: 'Liquid ether' },
+		{ value: 'aurora', label: 'Aurora' }
+	] as const;
 	const TRANSITIONS = [
 		{ value: 'off', label: 'Hard cut' },
 		{ value: 'gapless', label: 'Tight handoff' },
@@ -942,8 +946,12 @@
 					<!-- Terminal and Phosphor have no glass and no room behind it for a glow. -->
 					{#if settings.theme !== 'terminal' && settings.theme !== 'phosphor'}
 						<label class="row">
-							<span class="label">Aurora</span>
-							<Select label="Aurora" name="aurora" bind:value={settings.aurora} options={AURORAS} />
+							<span class="label">Background</span>
+							<Select label="Background" name="backdrop" bind:value={settings.backdrop} options={BACKDROPS} />
+						</label>
+						<label class="row">
+							<span class="label">Background motion</span>
+							<Select label="Background motion" name="aurora" bind:value={settings.aurora} options={AURORAS} />
 						</label>
 					{/if}
 				</section>

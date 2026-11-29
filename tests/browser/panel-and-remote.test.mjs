@@ -16,7 +16,11 @@ import { subsonic, jellyfin, app, browser, context, shown, watchedPage, playable
 setUpSuite();
 
 describe('the aurora', () => {
-	test('drifts by default, and holds still or goes from Settings', async () => {
+	/*
+	 * Since 2026-11-29 the room's light is one of two Svelte Bits
+	 * backgrounds, the liquid ether by default; each counts the frames it draws.
+	 */
+	test('drifts by default as the liquid ether, and holds still or goes from Settings, whichever it is', async () => {
 		const origin = { origin: app.url, 'content-type': 'application/json' };
 		const { page, problems } = await watchedPage();
 		// SoftAurora counts the frames it draws: still, it draws one and stops.
@@ -41,23 +45,27 @@ describe('the aurora', () => {
 				const first = await fresh.newPage();
 				await first.goto(app.url + '/albums', { waitUntil: 'networkidle' });
 				await first.waitForFunction(() => Number(document.querySelector('.aurora [data-frames]')?.getAttribute('data-frames') ?? 0) > 2, null, { timeout: 5000 });
+				assert.equal(await first.evaluate(() => document.querySelector('.aurora')?.getAttribute('data-backdrop')), 'ether');
 			} finally {
 				await fresh.close();
 			}
 
-			await context.request.patch(`${app.url}/api/settings`, { headers: origin, data: { aurora: 'moving' } });
-			await page.goto(app.url + '/albums', { waitUntil: 'networkidle' });
-			assert.deepEqual(await state(), { shown: true, running: true });
+			for (const backdrop of ['ether', 'aurora']) {
+				await context.request.patch(`${app.url}/api/settings`, { headers: origin, data: { aurora: 'moving', backdrop } });
+				await page.goto(app.url + '/albums', { waitUntil: 'networkidle' });
+				assert.equal(await page.evaluate(() => document.querySelector('.aurora')?.getAttribute('data-backdrop')), backdrop);
+				assert.deepEqual(await state(), { shown: true, running: true }, `${backdrop}, moving`);
 
-			await context.request.patch(`${app.url}/api/settings`, { headers: origin, data: { aurora: 'still' } });
-			await page.reload({ waitUntil: 'networkidle' });
-			assert.deepEqual(await state(), { shown: true, running: false });
+				await context.request.patch(`${app.url}/api/settings`, { headers: origin, data: { aurora: 'still' } });
+				await page.reload({ waitUntil: 'networkidle' });
+				assert.deepEqual(await state(), { shown: true, running: false }, `${backdrop}, still`);
+			}
 
 			await context.request.patch(`${app.url}/api/settings`, { headers: origin, data: { aurora: 'off' } });
 			await page.reload({ waitUntil: 'networkidle' });
 			assert.deepEqual(await state(), { shown: false, running: false });
 		} finally {
-			await context.request.patch(`${app.url}/api/settings`, { headers: origin, data: { aurora: 'off' } });
+			await context.request.patch(`${app.url}/api/settings`, { headers: origin, data: { aurora: 'off', backdrop: 'ether' } });
 			await page.close();
 		}
 		assert.deepEqual(problems, []);

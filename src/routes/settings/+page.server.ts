@@ -415,8 +415,8 @@ export const actions: Actions = {
 
 		const settings = await saveSettings(session.account.id, {
 			theme: form.get('theme'),
-			// These four are on the form only in Terminal, and aurora only
-			// outside it. One left off the form keeps its stored value.
+			// These four are on the form only in Terminal, and aurora and
+			// backdrop only outside it. One left off the form keeps its stored value.
 			scheme: form.get('scheme'),
 			accent: form.get('accent'),
 			dots: form.get('dots'),
@@ -430,6 +430,7 @@ export const actions: Actions = {
 			defaultAlbumSort: form.get('defaultAlbumSort'),
 			normalizeVolume: bool('normalizeVolume'),
 			aurora: form.get('aurora'),
+			backdrop: form.get('backdrop'),
 			reportPlayback: bool('reportPlayback'),
 			showQualityBadge: bool('showQualityBadge'),
 			preloadNext: bool('preloadNext'),

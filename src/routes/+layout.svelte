@@ -867,7 +867,7 @@
 		<!-- The room, and the aurora drifting in it when turned on; see `.aurora` in app.css. -->
 		<div class="hh-ambience" aria-hidden="true">
 			{#if data.settings?.aurora === 'moving' || data.settings?.aurora === 'still'}
-				<div class="aurora"><Aurora still={data.settings.aurora === 'still'} /></div>
+				<div class="aurora" data-backdrop={data.settings.backdrop}><Aurora still={data.settings.aurora === 'still'} kind={data.settings.backdrop} /></div>
 			{/if}
 		</div>
 

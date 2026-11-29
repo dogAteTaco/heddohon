@@ -1612,6 +1612,19 @@
 		filter: var(--glow-icon);
 	}
 
+	/* Liquid's rounds are small glass, edged by a hairline of light, as the
+	   buttons over Apple's players are. */
+	:global([data-theme='dark']) .round,
+	:global([data-theme='dark']) .round :global(button) {
+		border-color: var(--glass-edge);
+		box-shadow: inset 0 1px 0 var(--glass-sheen);
+		color: var(--text-strong);
+	}
+
+	:global([data-theme='dark']) .round:has(:global(button)) {
+		box-shadow: none;
+	}
+
 	/* ── Listening together ──────────────────────────────────────────── */
 
 	.start {

@@ -763,7 +763,7 @@ describe("the themes' own colours", () => {
 	 */
 	test('Liquid and Paper are drawn in the colours of their files, signed out and in, and across a change of theme', async () => {
 		const TOKENS = ['bg-base', 'bg-sunken', 'bg-surface', 'bg-raised', 'bg-hover', 'bg-active', 'text-strong', 'text-default', 'text-muted', 'text-faint', 'text-muted-through', 'text-faint-through', 'border-hairline', 'border-strong', 'positive', 'danger'];
-		const LIQUID = ['#0b0c0f', '#07080a', '#111317', '#181a1f', '#202329', '#292c33', '#f7f8fa', '#e1e3e7', '#a2a6ae', '#767a84', '#b7b9bd', '#95979b', '#1f2227', '#30343c', '#7fc8a9', '#e0777f'];
+		const LIQUID = ['#0b0c0f', '#050506', '#1c1c1e', '#2c2c2e', '#3a3a3c', '#48484a', '#ffffff', '#ebebf0', '#98989f', '#808086', '#b6b6bc', '#96969c', '#242426', '#38383a', '#30d158', '#ff6961'];
 		const PAPER = ['#f0e7d5', '#e6ddcc', '#f5eee1', '#faf5eb', '#eae1cf', '#e3d9c6', '#2e241a', '#453b30', '#594f43', '#6c6256', '#4f463b', '#62584c', '#d8cfbe', '#c0b6a6', '#4f6b3a', '#9c2b1b'];
 		const view = await browser.newContext({ viewport: { width: 1280, height: 800 } });
 		const settings = (patch) => view.request.patch(`${app.url}/api/settings`, { data: patch, headers: { origin: app.url } });

@@ -17,20 +17,28 @@ setUpSuite();
 
 describe('the aurora', () => {
 	/*
-	 * Since 2026-11-29 the room's light is one of two Svelte Bits
-	 * backgrounds, the liquid ether by default; each counts the frames it draws.
+	 * Since 2026-11-30 the room's light is the drift by default, or the
+	 * aurora. SoftAurora counts the frames it draws; the drift is three CSS
+	 * animations, running while it moves and gone while it is held still.
 	 */
-	test('drifts by default as the liquid ether, and holds still or goes from Settings, whichever it is', async () => {
+	test('drifts by default, and holds still or goes from Settings, whichever it is', async () => {
 		const origin = { origin: app.url, 'content-type': 'application/json' };
 		const { page, problems } = await watchedPage();
-		// SoftAurora counts the frames it draws: still, it draws one and stops.
-		const frames = () => page.evaluate(() => Number(document.querySelector('.aurora [data-frames]')?.getAttribute('data-frames') ?? 0));
+		const moving = (page) =>
+			page.evaluate(async () => {
+				const drifts = () =>
+					document.getAnimations().filter((a) => a.animationName?.includes('drift') && a.playState === 'running');
+				if (document.querySelector('.aurora .drift')) return drifts().length;
+				const counter = document.querySelector('.aurora [data-frames]');
+				if (!counter) return -1;
+				const before = Number(counter.getAttribute('data-frames'));
+				await new Promise((done) => setTimeout(done, 1500));
+				return Number(counter.getAttribute('data-frames')) - before;
+			});
 		const state = async () => {
 			if ((await page.locator('.aurora').count()) === 0) return { shown: false, running: false };
-			await page.waitForFunction(() => document.querySelector('.aurora [data-frames]'));
-			const before = await frames();
-			await page.waitForTimeout(1500);
-			return { shown: true, running: (await frames()) > before };
+			await page.waitForFunction(() => document.querySelector('.aurora .drift, .aurora [data-frames]'));
+			return { shown: true, running: (await moving(page)) > 0 };
 		};
 		try {
 			// An account that has never chosen: a context of its own, signed in as one.
@@ -44,13 +52,13 @@ describe('the aurora', () => {
 				assert.equal(signIn.status(), 303);
 				const first = await fresh.newPage();
 				await first.goto(app.url + '/albums', { waitUntil: 'networkidle' });
-				await first.waitForFunction(() => Number(document.querySelector('.aurora [data-frames]')?.getAttribute('data-frames') ?? 0) > 2, null, { timeout: 5000 });
-				assert.equal(await first.evaluate(() => document.querySelector('.aurora')?.getAttribute('data-backdrop')), 'ether');
+				assert.equal(await first.evaluate(() => document.querySelector('.aurora')?.getAttribute('data-backdrop')), 'drift');
+				assert.equal(await moving(first), 3, 'the three pools move');
 			} finally {
 				await fresh.close();
 			}
 
-			for (const backdrop of ['ether', 'aurora']) {
+			for (const backdrop of ['drift', 'aurora']) {
 				await context.request.patch(`${app.url}/api/settings`, { headers: origin, data: { aurora: 'moving', backdrop } });
 				await page.goto(app.url + '/albums', { waitUntil: 'networkidle' });
 				assert.equal(await page.evaluate(() => document.querySelector('.aurora')?.getAttribute('data-backdrop')), backdrop);
@@ -65,7 +73,7 @@ describe('the aurora', () => {
 			await page.reload({ waitUntil: 'networkidle' });
 			assert.deepEqual(await state(), { shown: false, running: false });
 		} finally {
-			await context.request.patch(`${app.url}/api/settings`, { headers: origin, data: { aurora: 'off', backdrop: 'ether' } });
+			await context.request.patch(`${app.url}/api/settings`, { headers: origin, data: { aurora: 'off', backdrop: 'drift' } });
 			await page.close();
 		}
 		assert.deepEqual(problems, []);

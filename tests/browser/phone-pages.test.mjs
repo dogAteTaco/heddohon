@@ -399,6 +399,47 @@ describe('an artist page on a phone', () => {
 	});
 });
 
+describe('the Library page on a phone', () => {
+	/*
+	 * The kinds of thing in the library are small tiles, two across, and the
+	 * rest a list. Before, People, Your listening and Settings were rows whose
+	 * grid had four columns for three children, so the chevron sat in the wide
+	 * column straight after the name and not at the edge.
+	 */
+	test('has tiles two across, and a list whose chevrons are at the right-hand edge', async () => {
+		const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+		const signIn = await phone.request.post(`${app.url}/login`, {
+			form: { username: 'testuser', password: 'testpass', backend: 'subsonic', next: '/' },
+			headers: { origin: app.url, accept: 'text/html' },
+			maxRedirects: 0
+		});
+		assert.equal(signIn.status(), 303);
+		const page = await phone.newPage();
+		try {
+			await page.goto(app.url + '/library', { waitUntil: 'networkidle' });
+			const seen = await page.evaluate(() => {
+				const box = (el) => el.getBoundingClientRect();
+				const tiles = ['Albums', 'Artists'].map((name) => box([...document.querySelectorAll('main a')].find((a) => a.textContent.trim() === name)));
+				const rows = ['Recently played', 'Your listening', 'Living-room screen', 'Settings'].map((name) => {
+					const link = [...document.querySelectorAll('main a')].find((a) => a.textContent.trim() === name);
+					const glyphs = link.querySelectorAll('svg');
+					return { name, gap: Math.round(box(link).right - box(glyphs[glyphs.length - 1]).right) };
+				});
+				return {
+					sameRow: Math.round(tiles[0].top) === Math.round(tiles[1].top),
+					widths: tiles.map((r) => Math.round(r.width)),
+					rows
+				};
+			});
+			assert.ok(seen.sameRow, 'Albums and Artists side by side');
+			assert.equal(seen.widths[0], seen.widths[1], `tiles of one width: ${seen.widths}`);
+			for (const row of seen.rows) assert.ok(row.gap <= 24, `${row.name}: the chevron is ${row.gap}px from the row's right-hand edge`);
+		} finally {
+			await phone.close();
+		}
+	});
+});
+
 describe('an album page on a phone', () => {
 	/*
 	 * Measured from what is drawn, the children of each row: the rows themselves

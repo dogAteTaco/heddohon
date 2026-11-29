@@ -1326,6 +1326,22 @@
 
 	/* ── Queue, in the stage's place ──────────────────────────────────── */
 
+	/*
+	 * A phone's queue rows (SwipeRow) at rest: clear, as the lyrics are, on the
+	 * pane's own ground and its grid. The row's face and the Remove drawer
+	 * under it are drawn only while a row is swiped, open, or going: at rest
+	 * the face hid the grid in a card per song, and see-through, the drawer
+	 * showed red. The face is set on the row's own style, so this needs the
+	 * `!important` to win (2026-11-29).
+	 */
+	:global(.hh-swipe[data-phase='idle']:not([data-dragging]):not([data-open])) {
+		--sr-row: transparent !important;
+	}
+
+	:global(.hh-swipe[data-phase='idle']:not([data-dragging]):not([data-open]) > div > div:first-child) {
+		visibility: hidden;
+	}
+
 	.queue {
 		display: flex;
 		flex-direction: column;

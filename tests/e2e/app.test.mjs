@@ -2702,6 +2702,44 @@ describe('listening history', () => {
 		});
 	});
 
+	test('a recap and its story cover any span of days, and the story names the top artist and song', async () => {
+		await asFreshAccount('storyteller', async (client) => {
+			const year = new Date().getUTCFullYear() - 1;
+			subsonic.state.played.set('s5a', `${year}-03-15T12:00:00.000Z`);
+			subsonic.state.played.set('s6b', `${year}-03-20T20:00:00.000Z`);
+			subsonic.state.played.set('s7a', `${year}-06-02T09:00:00.000Z`);
+			try {
+				assert.equal((await importHistory(client)).imported, 3);
+			} finally {
+				subsonic.state.played.clear();
+			}
+			const page = async (path) => {
+				const { response, html } = await client.page(path);
+				assert.equal(response.status, 200, explain(`${path} failed`));
+				return html;
+			};
+			const figure = (html, label) => new RegExp(`<span class="label[^"]*">${label}</span> <span class="number[^"]*">([^<]+)<`).exec(html)?.[1];
+
+			// March alone, as a span of days: two of the three plays.
+			const march = await page(`/stats/recap?from=${year}-03-01&to=${year}-03-31`);
+			assert.equal(figure(march, 'Plays'), '2');
+			assert.match(march, /Song 6b/);
+			assert.doesNotMatch(march, /Song 7a/);
+			assert.match(march, new RegExp(`href="/stats/recap/story\\?from=${year}-03-01&amp;to=${year}-03-31"`), 'the story of the same span');
+
+			const story = await page(`/stats/recap/story?from=${year}-03-01&to=${year}-03-31`);
+			assert.match(story, /Your listening/);
+			// The slides are drawn in the browser; the data they are drawn from is in the page.
+			assert.match(story, /Artist 0005|Artist 0006/);
+			assert.doesNotMatch(story, /Artist 0007/);
+
+			// A span with nothing in it says so, and offers no story.
+			const empty = await page(`/stats/recap?from=${year}-04-01&to=${year}-04-30`);
+			assert.match(empty, /Nothing was played in/);
+			assert.doesNotMatch(empty, /Play the story/);
+		});
+	});
+
 	/** The album links on the home page's shelf titled `title`, in order. */
 	const shelfAlbums = (html, title) => {
 		const section = html.split(`>${title}<`)[1]?.split('</section>')[0] ?? '';

@@ -182,6 +182,7 @@
 		'/screen',
 		'/stats',
 		'/stats/recap',
+		'/stats/recap/story',
 		'/favourites',
 		'/search',
 		'/settings'

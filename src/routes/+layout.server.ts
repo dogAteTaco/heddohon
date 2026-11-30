@@ -85,8 +85,9 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 			url.pathname.startsWith('/together/') ||
 			url.pathname.startsWith('/now/') ||
 			url.pathname.startsWith('/p/'),
-		// The living-room screen is drawn without the rail and the player panel,
-		// signed in and with the player running.
-		isScreenPage: url.pathname === '/screen'
+		// The living-room screen and a recap's story are drawn without the rail
+		// and the player panel, signed in and with the player running, and take
+		// the keys themselves.
+		isScreenPage: url.pathname === '/screen' || url.pathname === '/stats/recap/story'
 	};
 };

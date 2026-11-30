@@ -40,6 +40,7 @@ describe('the policy', () => {
 			'/screen',
 			'/stats',
 			'/stats/recap',
+			'/stats/recap/story',
 			'/search?q=song',
 			'/people',
 			'/settings'

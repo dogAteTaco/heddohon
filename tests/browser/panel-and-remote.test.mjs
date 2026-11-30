@@ -928,6 +928,51 @@ describe('your listening', () => {
 		}
 		assert.deepEqual(problems, []);
 	});
+
+	test('the story of a recap is full screen, keyed through, plays a song of its own, and goes back where it came from', async () => {
+		subsonic.state.audio = { type: 'audio/wav', body: silentWav(30) };
+		const { page, problems } = await watchedPage();
+		try {
+			for (let i = 0; i < 3; i++) {
+				const response = await context.request.post(`${app.url}/api/playback`, {
+					data: { songId: 's17b', event: 'stop', position: 100, completed: true },
+					headers: { origin: app.url }
+				});
+				assert.equal(response.status(), 200);
+			}
+			await page.goto(app.url + '/stats/recap', { waitUntil: 'networkidle' });
+			await page.getByRole('link', { name: 'Play the story' }).click();
+			await page.waitForURL(/\/stats\/recap\/story\?year=\d{4}$/);
+			await page.locator('.slide', { hasText: 'Your listening' }).waitFor();
+			assert.equal(await page.locator('nav.rail').count(), 0, 'drawn without the rail');
+
+			// Its own audio element, on a song of the period, and not the player's queue.
+			const sound = page.locator('.story audio');
+			await page.waitForFunction(() => /\/api\/stream\//.test(document.querySelector('.story audio')?.getAttribute('src') ?? ''));
+			assert.match(await sound.getAttribute('src'), /\/api\/stream\/s\d+[ab]$/);
+
+			const now = () => page.locator('.steps li[aria-current="step"]').evaluate((li) => [...li.parentElement.children].indexOf(li));
+			assert.equal(await now(), 0);
+			await page.keyboard.press('ArrowRight');
+			await page.locator('.slide', { hasText: 'You listened for' }).waitFor();
+			assert.equal(await now(), 1);
+			await page.keyboard.press('ArrowRight');
+			await page.locator('.slide', { hasText: 'Your top artist' }).waitFor();
+			await page.keyboard.press('ArrowLeft');
+			assert.equal(await now(), 1);
+			// Space holds it rather than playing the queue.
+			await page.keyboard.press(' ');
+			assert.equal(await page.getByRole('button', { name: 'Go on' }).count(), 1);
+
+			await page.keyboard.press('Escape');
+			await page.waitForURL(/\/stats\/recap\?year=\d{4}$/);
+			await page.locator('nav.rail').waitFor();
+		} finally {
+			subsonic.state.audio = null;
+			await page.close();
+		}
+		assert.deepEqual(problems, []);
+	});
 });
 
 describe('your listening, day by day', () => {

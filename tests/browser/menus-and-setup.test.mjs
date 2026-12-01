@@ -807,6 +807,92 @@ describe("a song's sound in Track details", () => {
 });
 
 /*
+ * #323: a mix of songs that sound like one, from its menu. The songs are
+ * measured by writing their rows into the app's own `analysis.db` with the
+ * store's code, under the file key the server reads them by.
+ */
+describe('a "Sounds like this" mix', () => {
+	const typescript = Boolean(process.features.typescript);
+	test('starts from a measured song\'s menu, and an unmeasured song offers none', { skip: typescript ? false : 'needs Node to strip TypeScript types' }, async () => {
+		const { join } = await import('node:path');
+		const { AnalysisStore } = await import('../../src/lib/server/analysis/store.ts');
+		const { FEATURES_VERSION, VECTOR_LENGTH } = await import('../../src/lib/server/analysis/features.ts');
+		const { fileKeyOf } = await import('../../src/lib/server/analysis/source.ts');
+		const own = await startApp({ subsonicUrl: subsonic.url, jellyfinUrl: jellyfin.url, env: { HEDDOHON_ANALYSIS: 'true' } });
+		const view = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+		const problems = [];
+		const store = new AnalysisStore(join(own.dataDir, 'analysis.db'));
+		try {
+			await view.request.post(`${own.url}/login`, {
+				form: { username: 'testuser', password: 'testpass', backend: 'subsonic', next: '/' },
+				headers: { origin: own.url, accept: 'text/html' },
+				maxRedirects: 0
+			});
+			// Every song of albums 1 to 6 measured but album 2's, each near its
+			// album's centre. Their file keys are read as another account: the
+			// albums a page reads are kept per account, and the one under test
+			// has to read them after they are measured.
+			const other = await browser.newContext();
+			await other.request.post(`${own.url}/login`, {
+				form: { username: 'seconduser', password: 'secondpass', backend: 'subsonic', next: '/' },
+				headers: { origin: own.url, accept: 'text/html' },
+				maxRedirects: 0
+			});
+			let seed = 3;
+			const next = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff) * 2 - 1;
+			for (const album of [1, 3, 4, 5, 6]) {
+				const tracks = await other.request.post(`${own.url}/api/tracks`, { data: { source: 'album', id: `al${album}` }, headers: { origin: own.url } });
+				const centre = Array.from({ length: VECTOR_LENGTH }, next);
+				for (const song of (await tracks.json()).songs) {
+					const vector = Float32Array.from(centre, (value) => value + next() * 0.1);
+					store.put(
+						{ backend: 'subsonic', songId: song.id, fileKey: fileKeyOf(song) },
+						{ version: FEATURES_VERSION, loudness: -14, peak: 0.9, tempo: 120, tempoConfidence: 9, key: null, keyConfidence: 0, vector }
+					);
+				}
+			}
+			await other.close();
+
+			const page = await view.newPage();
+			page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
+			page.on('pageerror', (err) => problems.push(err.message));
+			const menu = page.getByRole('menu');
+			const asked = [];
+			page.on('request', (request) => {
+				if (request.url().endsWith('/api/tracks') && request.method() === 'POST') asked.push(request.postDataJSON());
+			});
+
+			// Album 2 is not measured: its songs offer the instant mix and not this.
+			await page.goto(own.url + '/albums/al2', { waitUntil: 'load' });
+			await page.locator('.track').first().locator('.title').click({ button: 'right' });
+			await menu.getByRole('menuitem', { name: 'Start instant mix', exact: true }).waitFor();
+			assert.equal(await menu.getByRole('menuitem', { name: 'Sounds like this', exact: true }).count(), 0);
+			await page.keyboard.press('Escape');
+
+			await page.goto(own.url + '/albums/al1', { waitUntil: 'load' });
+			const first = page.locator('.track').first();
+			const title = (await first.locator('.title').textContent()).trim();
+			await first.locator('.title').click({ button: 'right' });
+			const item = menu.getByRole('menuitem', { name: 'Sounds like this', exact: true });
+			await item.waitFor();
+			const answered = page.waitForResponse((response) => response.url().endsWith('/api/tracks') && response.request().postDataJSON()?.source === 'sound');
+			await item.click();
+			const { songs } = await (await answered).json();
+			assert.ok(songs.length > 1, `a mix of ${songs.length}`);
+			assert.equal(songs[0].title, title, 'the song itself first');
+			assert.ok(songs.every((song) => !song.albumId?.endsWith('al2') && song.albumId !== 'al2'), 'nothing unmeasured in it');
+			assert.ok(asked.some((body) => body.source === 'sound'));
+			await menu.waitFor({ state: 'detached' });
+		} finally {
+			store.close();
+			await view.close();
+			await own.stop();
+		}
+		assert.deepEqual(problems, []);
+	});
+});
+
+/*
  * #330: one album analysed now, from its menu. What the server says comes
  * from a stand-in for `/api/analysis/album/<id>`; the route is tested in
  * `tests/e2e/analysis-run.test.mjs`.

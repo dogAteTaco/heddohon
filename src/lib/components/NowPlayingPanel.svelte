@@ -426,6 +426,9 @@
 					<!-- A new queue from the playing track, where the queue is. -->
 					{#if player.current && !player.current.live}
 						<MixButton of="song" id={player.current.id} label="Instant mix" title="Instant mix from the playing track" variant="inline" />
+						{#if player.current.analysed}
+							<MixButton of="sound" id={player.current.id} label="Sounds like this" title="Songs that sound like the playing track" variant="inline" />
+						{/if}
 					{/if}
 				</div>
 				<!-- Focusable, as the library and the lyrics are: with no scrollbar,

@@ -589,7 +589,12 @@ come back (`soundAlikeAlbums` in `analysis/similar.ts`). An AI
 assistant's `songs_that_sound_like` looks up the song it is asked about with
 the token's account's own login first, answers one it cannot see as one that
 does not exist, and returns only the nearest songs that login gets back
-(`mcptools.ts`). The
+(`mcptools.ts`). A song's "Sounds like this" mix (`source: 'sound'` on
+`/api/tracks`) looks the song up with the account's own login first, makes
+nothing of one it does not get, and holds only the nearest songs that login
+gets back (`soundAlikeMix` in `analysis/similar.ts`). The same lookup
+carries a song's measured tempo and key to the player, for the crossfade's
+length, as it carries the gain. The
 player's Track details
 (`/api/sound/<id>`) is the first route to ask for a result on its own: a song the account's login does not get
 from the music server answers 404, and a result is given only for the file

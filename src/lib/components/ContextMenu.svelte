@@ -46,21 +46,29 @@
 	 * happened for four seconds, and the menu closes on a mix that started.
 	 */
 	let mix = $state<'idle' | 'busy' | 'empty' | 'failed'>('idle');
+	/** Which of the two mixes `mix` reports on: the music server's, or "Sounds like this" (#323). */
+	let mixing = $state<'mix' | 'sound'>('mix');
 	let mixTimer: ReturnType<typeof setTimeout> | undefined;
-	const mixLabel = $derived(
-		mix === 'busy'
-			? 'Finding similar music…'
-			: mix === 'empty'
-				? 'Nothing similar on your music server'
-				: mix === 'failed'
-					? 'The music server did not answer'
-					: 'Start instant mix'
-	);
+	const labelOf = (which: 'mix' | 'sound') =>
+		mixing !== which || mix === 'idle'
+			? which === 'sound'
+				? 'Sounds like this'
+				: 'Start instant mix'
+			: mix === 'busy'
+				? 'Finding similar music…'
+				: mix === 'empty'
+					? which === 'sound'
+						? 'Nothing measured sounds like it'
+						: 'Nothing similar on your music server'
+					: 'The music server did not answer';
+	const mixLabel = $derived(labelOf('mix'));
+	const soundLabel = $derived(labelOf('sound'));
 
-	async function startMix(of: 'song' | 'album', id: string) {
+	async function startMix(of: 'song' | 'album' | 'sound', id: string) {
 		if (mix === 'busy') return;
 		clearTimeout(mixTimer);
 		const asked = subject;
+		mixing = of === 'sound' ? 'sound' : 'mix';
 		mix = 'busy';
 		let outcome: 'idle' | 'empty' | 'failed';
 		try {
@@ -177,6 +185,8 @@
 					},
 					{ kind: 'action', label: mixLabel, icon: 'radio', run: () => startMix('song', song.id), stays: true }
 				);
+				// Where sound analysis has measured it (#323).
+				if (song.analysed) list.push({ kind: 'action', label: soundLabel, icon: 'radio', run: () => startMix('sound', song.id), stays: true });
 				if (together.joined) {
 					list.push({ kind: 'action', label: 'Add to listen together', icon: 'radio', run: () => together.add(song) });
 				}

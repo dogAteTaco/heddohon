@@ -21,6 +21,7 @@ import type { UserSettings } from '#lib/server/settings.ts';
 import { AudioChain } from './audiochain';
 import { coverUrl, streamUrl } from './format';
 import { radioStreamUrl } from './radio';
+import { fadeSeconds } from './transition';
 
 type RepeatMode = 'off' | 'all' | 'one';
 
@@ -1391,7 +1392,8 @@ class Player {
 		if (incoming.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) return;
 
 		const remaining = this.duration - this.currentTime;
-		const seconds = Math.min(settings.crossfadeSeconds, Math.max(1, this.duration / 2));
+		// Shorter where the two clash in tempo or key (#324; `transition.ts`).
+		const seconds = Math.min(fadeSeconds(settings.crossfadeSeconds, this.current, next), Math.max(1, this.duration / 2));
 		if (!Number.isFinite(remaining) || remaining > seconds || remaining <= 0) return;
 
 		// `timeupdate` is coarse, so the window is usually entered late. Ramping

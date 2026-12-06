@@ -70,6 +70,8 @@ export function qualityDetail(quality: AudioQuality): string[] {
 
 export function coverUrl(coverArt: string | null | undefined, size: number): string {
 	if (!coverArt) return '';
+	const playlistCover = /^hh-playlist-cover:([^:]+):([a-f0-9]{24})$/.exec(coverArt);
+	if (playlistCover) return `/api/playlists/${playlistCover[1]}/cover?v=${playlistCover[2]}`;
 	return `/api/cover/${encodeURIComponent(coverArt)}?size=${size}`;
 }
 

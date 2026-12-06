@@ -2,6 +2,8 @@ import type { PageServerLoad } from './$types';
 import { library } from '#lib/server/library.ts';
 import { log, reason } from '#lib/server/log.ts';
 import { smartFor } from '#lib/server/smartplaylists.ts';
+import { libraryContext } from '#lib/server/library.ts';
+import { withPlaylistCovers } from '#lib/server/playlist-covers.ts';
 import type { Playlist, PlaylistSort } from '#lib/types.ts';
 
 const SORTS: PlaylistSort[] = [
@@ -45,7 +47,8 @@ export const load: PageServerLoad = async (event) => {
 		: 'recentlyUpdated';
 
 	const access = event.locals.session ? smartFor(event.locals.session) : null;
-	const [playlists, smart] = await library(event, ({ backend, credential }) =>
+	const { accountId } = libraryContext(event.locals);
+	const [upstreamPlaylists, smart] = await library(event, ({ backend, credential }) =>
 		Promise.all([
 			backend.getPlaylists(credential),
 			// Which are smart only marks them, and offers a new one: without it the
@@ -56,6 +59,7 @@ export const load: PageServerLoad = async (event) => {
 			}) ?? null
 		])
 	);
+	const playlists = await withPlaylistCovers(accountId, upstreamPlaylists);
 
 	return {
 		playlists: sortPlaylists(playlists, sort),

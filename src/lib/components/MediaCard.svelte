@@ -51,8 +51,6 @@
 	let focusedWithin = $state(false);
 	let quickBusy = $state<'play' | 'next' | 'queue' | null>(null);
 	let quickError = $state<string | null>(null);
-	let artistStatus = $state<'loading' | 'ready' | 'failed'>('loading');
-	let artistBlacklisted = $state<{ id: string; blacklisted: boolean } | null>(null);
 	const quickVisible = $derived(pointerInside || focusedWithin);
 	const partyMode = $derived(Boolean(page.data.party));
 	const partyCanAdd = $derived(page.data.party?.access === 'add');
@@ -103,29 +101,6 @@
 			quickBusy = null;
 		}
 	}
-
-	$effect(() => {
-		const id = !partyMode && page.data.blacklisting && quickVisible && album?.artistId ? album.artistId : null;
-		artistBlacklisted = null;
-		artistStatus = 'loading';
-		if (!id) return;
-
-		const controller = new AbortController();
-		fetch(`/api/blacklist?artistId=${encodeURIComponent(id)}`, { signal: controller.signal })
-			.then(async (response) => {
-				if (!response.ok) throw new Error(`Blacklist status request failed with status ${response.status}`);
-				const result: { id: string; blacklisted: boolean } = await response.json();
-				if (result.id !== id || typeof result.blacklisted !== 'boolean') throw new Error('Invalid blacklist status response');
-				if (!controller.signal.aborted) {
-					artistBlacklisted = result;
-					artistStatus = 'ready';
-				}
-			})
-			.catch(() => {
-				if (!controller.signal.aborted) artistStatus = 'failed';
-			});
-		return () => controller.abort();
-	});
 
 	function stopCardAction(event: MouseEvent) {
 		event.preventDefault();
@@ -247,19 +222,8 @@
 				{#if page.data.blacklisting}
 					{#if artist}
 						<BlacklistButton id={artist.id} kind="artist" blacklisted={artist.blacklisted} compact />
-					{:else if album?.artistId}
-						{#if artistBlacklisted?.id === album.artistId && artistStatus === 'ready'}
-							<BlacklistButton id={album.artistId} kind="artist" blacklisted={artistBlacklisted.blacklisted} compact />
-						{:else}
-							<button
-								class="quick-icon"
-								type="button"
-								disabled
-								aria-label={artistStatus === 'failed' ? 'Could not read blacklist status' : 'Checking blacklist status'}
-								aria-busy={artistStatus === 'loading'}
-								title={artistStatus === 'failed' ? 'Could not read blacklist status' : 'Checking blacklist status'}
-							><Icon name="ban" size={16} /></button>
-						{/if}
+					{:else if album}
+						<BlacklistButton id={album.id} kind="album" blacklisted={album.blacklisted} compact />
 					{/if}
 				{/if}
 			</div>

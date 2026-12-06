@@ -1,5 +1,6 @@
 import type { PageServerLoad } from './$types';
 import { library } from '#lib/server/library.ts';
+import { randomAlbums } from '#lib/server/blacklist.ts';
 import type { AlbumSort } from '#lib/types.ts';
 
 const SORTS: AlbumSort[] = [
@@ -25,8 +26,10 @@ export const load: PageServerLoad = async (event) => {
 	const offset = (page - 1) * PAGE_SIZE;
 
 	// One extra row says whether a next page exists. Subsonic has no count query.
-	const albums = await library(event, ({ backend, credential }) =>
-		backend.getAlbums(credential, { sort, limit: PAGE_SIZE + 1, offset })
+	const albums = await library(event, (ctx) =>
+		sort === 'random'
+			? randomAlbums(ctx, PAGE_SIZE + 1, offset)
+			: ctx.backend.getAlbums(ctx.credential, { sort, limit: PAGE_SIZE + 1, offset })
 	);
 
 	return {

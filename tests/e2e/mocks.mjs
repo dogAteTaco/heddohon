@@ -305,6 +305,7 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 		duration: 360,
 		year: 2000 + (i % 20),
 		userRating: state.ratings.get(id),
+		blacklisted: state.blacklisted.has(id),
 		...(state.releaseTypes.has(id) ? { releaseTypes: state.releaseTypes.get(id) } : {}),
 		...(state.albumShapes.get(id) ?? {}),
 		// A 2009 edition of a record from 1979, and a date with no year (Navidrome
@@ -668,8 +669,13 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 				return send(ok({}));
 			case 'blacklist':
 			case 'unblacklist': {
-				state.blacklistCalls.push({ method, id: p.get('id'), artistId: p.get('artistId') });
-				const ids = [...p.getAll('id'), ...p.getAll('artistId')];
+				state.blacklistCalls.push({
+					method,
+					id: p.get('id'),
+					artistId: p.get('artistId'),
+					albumId: p.get('albumId')
+				});
+				const ids = [...p.getAll('id'), ...p.getAll('albumId'), ...p.getAll('artistId')];
 				for (const id of ids) {
 					if (method === 'blacklist') state.blacklisted.add(id);
 					else state.blacklisted.delete(id);
@@ -723,8 +729,12 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 				else state.ratings.set(p.get('id'), rating);
 				return send(ok({}));
 			}
-			case 'getAlbumList2':
-				return send(ok({ albumList2: { album: Array.from({ length: Math.min(12, artistCount) }, (_, i) => album(i)).filter((_, i) => inFolders(i)) } }));
+			case 'getAlbumList2': {
+				const size = Number(p.get('size') ?? 10);
+				const offset = Number(p.get('offset') ?? 0);
+				const albums = Array.from({ length: Math.min(12, artistCount) }, (_, i) => album(i)).filter((_, i) => inFolders(i));
+				return send(ok({ albumList2: { album: albums.slice(offset, offset + size) } }));
+			}
 			case 'getInternetRadioStations':
 				return send(ok({ internetRadioStations: { internetRadioStation: state.radio } }));
 			case 'getGenres':

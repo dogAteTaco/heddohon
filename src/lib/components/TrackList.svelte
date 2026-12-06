@@ -32,9 +32,14 @@
 		columns = false,
 		displayOnly = false,
 		coverSource = null,
+		showYear = false,
 		/** Supplied by the playlist page so rows can be removed from it, one or the selection at a time. */
 		onremove = null,
-		onmove = null
+		onmove = null,
+		onplay = null,
+		onadd = null,
+		addingSongId = null,
+		addedSongIds = new Set<string>()
 	}: {
 		songs: Song[];
 		variant?: 'numbered' | 'artwork';
@@ -47,6 +52,7 @@
 		displayOnly?: boolean;
 		/** Overrides the cover source for each row, for example through a shared-library proxy. */
 		coverSource?: ((song: Song, size: number) => string | null) | null;
+		showYear?: boolean;
 		onremove?: ((indexes: number[]) => void) | null;
 		/**
 		 * Makes the list reorderable: each row gets a handle, dragged with a
@@ -55,6 +61,12 @@
 		 * order back in `songs`.
 		 */
 		onmove?: ((from: number, to: number) => void) | null;
+		/** Plays just this song when the row or its cover is activated. */
+		onplay?: ((song: Song) => void) | null;
+		/** Adds a track directly instead of opening the playlist picker. */
+		onadd?: ((song: Song) => void) | null;
+		addingSongId?: string | null;
+		addedSongIds?: ReadonlySet<string>;
 	} = $props();
 
 	const partyMode = $derived(Boolean(page.data.party));
@@ -97,6 +109,10 @@
 	function activate(index: number) {
 		if (displayOnly) return;
 		const song = songs[index];
+		if (onplay) {
+			onplay(song);
+			return;
+		}
 		if (partyMode) {
 			if (partyCanAdd && !song.live) void together.add(song);
 			return;
@@ -243,13 +259,18 @@
 				class:dragged={drag?.from === index}
 				style:translate={rowShift(index)}
 			>
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex: this becomes a keyboard-operable button when rows are interactive. -->
 				<div
 					class="track"
 					class:current={isCurrent}
 					class:selected={isSelected}
+					class:suggesting={Boolean(onadd)}
 					role={displayOnly ? undefined : 'button'}
 					tabindex={displayOnly ? undefined : 0}
-					onclickcapture={displayOnly ? undefined : (event) => selectable.click(event, index)}
+					onclickcapture={displayOnly ? undefined : onplay ? (event) => {
+						if ((event.target as Element).closest('button, a')) return;
+						onplay(song);
+					} : (event) => selectable.click(event, index)}
 					onmousedown={displayOnly ? undefined : (event) => selectable.mousedown(event)}
 					onpointerdown={displayOnly ? undefined : (event) => selectable.pointerdown(event, index)}
 					onpointermove={displayOnly ? undefined : (event) => selectable.pointermove(event)}
@@ -262,7 +283,7 @@
 						// rows, or two taps while picking, are not a double press either.
 						if ((event.target as Element).closest('button, a')) return;
 						if (event.shiftKey || event.ctrlKey || event.metaKey || selectable.active) return;
-						activate(index);
+						if (!onplay) activate(index);
 					}}
 					onkeydown={displayOnly ? undefined : (event) => onKey(event, index)}
 					oncontextmenu={displayOnly ? undefined : (event) => {
@@ -377,6 +398,7 @@
 									{:else}
 										<a href={song.albumId ? `/albums/${song.albumId}` : '#'}>{song.album}</a>
 									{/if}
+									{#if showYear && song.year}<span class="year"> ({song.year})</span>{/if}
 								{/if}
 								{#if displayOnly && song.addedBy}
 									{#if credited(song) || (showAlbum && song.album)}<span class="sep" aria-hidden="true">·</span>{/if}
@@ -394,7 +416,21 @@
 
 					{#if !displayOnly}
 					<div class="actions">
-						{#if partyMode}
+						{#if onadd}
+							<button
+								class="row-action"
+								data-select-skip
+								disabled={addingSongId !== null || addedSongIds.has(song.id)}
+								onclick={(event) => {
+									event.stopPropagation();
+									onadd?.(song);
+								}}
+								aria-label="{addedSongIds.has(song.id) ? 'Added' : addingSongId === song.id ? 'Adding' : 'Add'} {song.title} to this playlist"
+								title={addedSongIds.has(song.id) ? 'Already added' : addingSongId === song.id ? 'Adding to playlist' : 'Add to playlist'}
+							>
+								<Icon name={addedSongIds.has(song.id) ? 'check' : 'plus'} size={16} />
+							</button>
+						{:else if partyMode}
 							{#if partyCanAdd && !song.live}
 								<button
 									class="row-action"
@@ -424,17 +460,19 @@
 							>
 								<Icon name="queue" size={16} />
 							</button>
-							<button
-								class="row-action"
-								onclick={(event) => {
-									event.stopPropagation();
-									addSongsToPlaylist([song], song.title);
-								}}
-								aria-label="Add {song.title} to a playlist"
-								title="Add to playlist"
-							>
-								<Icon name="plus" size={16} />
-							</button>
+							{#if !onadd}
+								<button
+									class="row-action"
+									onclick={(event) => {
+										event.stopPropagation();
+										addSongsToPlaylist([song], song.title);
+									}}
+									aria-label="Add {song.title} to a playlist"
+									title="Add to playlist"
+								>
+									<Icon name="plus" size={16} />
+								</button>
+							{/if}
 							<!-- While the account is a member of someone's listen-together session. -->
 							{#if together.joined && !song.live}
 							<button
@@ -1027,6 +1065,14 @@
 		 * which holds all of them.
 		 */
 		.actions {
+			display: none;
+		}
+
+		.track.suggesting .actions {
+			display: flex;
+		}
+
+		.track.suggesting .row-more {
 			display: none;
 		}
 

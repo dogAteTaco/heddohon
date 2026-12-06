@@ -148,6 +148,17 @@ CREATE TABLE IF NOT EXISTS smart_playlists (
   PRIMARY KEY (account_id, playlist_id)
 );
 
+-- A playlist cover owned by Heddohon rather than the music server. The
+-- playlist itself stays upstream; only its image is stored here.
+CREATE TABLE IF NOT EXISTS playlist_covers (
+  account_id   TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  playlist_id  TEXT NOT NULL,
+  cover_data   TEXT NOT NULL,
+  version      TEXT NOT NULL,
+  updated_at   INTEGER NOT NULL,
+  PRIMARY KEY (account_id, playlist_id)
+);
+
 -- The account's daily mixes, made at its first visit of the day and kept
 -- until the next; see mixes.ts. data is the mixes as JSON, songs included.
 CREATE TABLE IF NOT EXISTS daily_mixes (
@@ -402,6 +413,7 @@ const COPIED_TABLES = {
 	shares: ['id', 'token_digest', 'account_id', 'backend', 'song_id', 'created_at', 'expires_at', 'kind', 'plays', 'last_played_at'],
 	plays: ['account_id', 'song_id', 'played_at', 'title', 'artist', 'artist_id', 'album', 'album_id', 'cover_art', 'duration', 'source', 'device'],
 	smart_playlists: ['account_id', 'playlist_id', 'rules', 'written', 'evaluated_at', 'created_at', 'updated_at'],
+	playlist_covers: ['account_id', 'playlist_id', 'cover_data', 'version', 'updated_at'],
 	integrations: ['account_id', 'kind', 'secret', 'created_at'],
 	profiles: ['account_id', 'handle', 'name', 'shown', 'avatar', 'avatar_at', 'updated_at'],
 	totp: ['account_id', 'secret', 'confirmed', 'last_step', 'created_at'],

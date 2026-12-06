@@ -5,6 +5,7 @@
 	import HeroTitle from '#lib/components/HeroTitle.svelte';
 	import Sleeve from '#lib/components/Sleeve.svelte';
 	import FavouriteButton from '#lib/components/FavouriteButton.svelte';
+	import BlacklistButton from '#lib/components/BlacklistButton.svelte';
 	import MixButton from '#lib/components/MixButton.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { page } from '$app/state';
@@ -141,6 +142,9 @@
 							<RatingStars id={album.id} kind="album" rating={album.rating} />
 						{/if}
 						<span class="favourite"><FavouriteButton id={album.id} kind="album" starred={album.starred} size={20} labelled /></span>
+						{#if page.data.blacklisting}
+							<BlacklistButton id={album.id} kind="album" blacklisted={album.blacklisted} labelled />
+						{/if}
 						{#if page.data.sharing}
 							<button
 								class="share"
@@ -232,6 +236,7 @@
 										artist: album.artist ?? null,
 										artistId: album.artistId ?? null,
 										coverArt: album.coverArt ?? null,
+										blacklisted: album.blacklisted,
 										rating: album.rating ?? null
 									}
 								}, event.detail === 0)}

@@ -60,8 +60,32 @@ export async function deletePlaylist(id: string): Promise<void> {
 	await send(`/api/playlists/${encodeURIComponent(id)}`, 'DELETE');
 }
 
+/** Uploads the resized JPEG cover and returns its versioned image URL marker. */
+export async function setPlaylistCover(id: string, cover: Blob): Promise<string> {
+	const response = await fetch(`/api/playlists/${encodeURIComponent(id)}/cover`, {
+		method: 'PUT',
+		headers: { 'content-type': 'image/jpeg' },
+		body: cover
+	});
+	const payload = (await response.json().catch(() => null)) as { coverArt?: string; message?: string } | null;
+	if (!response.ok || !payload?.coverArt) {
+		throw new Error(payload?.message ?? `Request failed (${response.status})`);
+	}
+	return payload.coverArt;
+}
+
+export async function clearPlaylistCover(id: string): Promise<void> {
+	await send(`/api/playlists/${encodeURIComponent(id)}/cover`, 'DELETE');
+}
+
 async function addTracks(id: string, songIds: string[]): Promise<void> {
 	await send(`/api/playlists/${encodeURIComponent(id)}/tracks`, 'POST', { songIds });
+}
+
+/** Adds tracks directly to a known editable playlist. */
+export async function addTracksToPlaylist(id: string, songIds: string[]): Promise<void> {
+	if (songIds.length === 0) return;
+	await addTracks(id, [...new Set(songIds)]);
 }
 
 /** Removes by position; see the API route for why not by song id. */

@@ -132,25 +132,52 @@ describe('star ratings', () => {
 });
 
 describe('blacklists', () => {
-	test('a track and an artist can be blacklisted and unblacklisted with their respective ids', async () => {
+	test('a track, album and artist can be blacklisted and unblacklisted with their respective ids', async () => {
 		const { page, problems } = await watchedPage();
 		subsonic.state.blacklisted.add('s5a');
 		subsonic.state.blacklisted.add('ar6');
 		try {
 			await page.goto(app.url + '/albums/al5', { waitUntil: 'networkidle' });
+			const albumBlacklist = page.getByRole('button', { name: 'Blacklist album' });
+			assert.equal(await albumBlacklist.getAttribute('aria-pressed'), 'false');
+			let saved = page.waitForResponse((response) => response.url().endsWith('/api/blacklist'));
+			await albumBlacklist.click();
+			await saved;
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), {
+				method: 'blacklist',
+				id: null,
+				artistId: null,
+				albumId: 'al5'
+			});
+			assert.ok(subsonic.state.blacklisted.has('al5'));
+			assert.equal(
+				await page.getByRole('button', { name: 'Remove album from blacklist' }).getAttribute('aria-pressed'),
+				'true'
+			);
+
 			const track = page.locator('.track', { hasText: 'Song 5a' });
 			const trackBlacklist = track.getByRole('button', { name: 'Remove song from blacklist' });
 			assert.equal(await trackBlacklist.getAttribute('aria-pressed'), 'true');
-			let saved = page.waitForResponse((response) => response.url().endsWith('/api/blacklist'));
+			saved = page.waitForResponse((response) => response.url().endsWith('/api/blacklist'));
 			await trackBlacklist.click();
 			await saved;
 			assert.equal(await track.getByRole('button', { name: 'Blacklist song' }).getAttribute('aria-pressed'), 'false');
-			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), { method: 'unblacklist', id: 's5a', artistId: null });
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), {
+				method: 'unblacklist',
+				id: 's5a',
+				artistId: null,
+				albumId: null
+			});
 
 			saved = page.waitForResponse((response) => response.url().endsWith('/api/blacklist'));
 			await track.getByRole('button', { name: 'Blacklist song' }).click();
 			await saved;
-			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), { method: 'blacklist', id: 's5a', artistId: null });
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), {
+				method: 'blacklist',
+				id: 's5a',
+				artistId: null,
+				albumId: null
+			});
 			assert.equal(subsonic.state.blacklisted.has('s5a'), true);
 
 			await page.goto(app.url + '/artists/ar6', { waitUntil: 'networkidle' });
@@ -159,11 +186,32 @@ describe('blacklists', () => {
 			saved = page.waitForResponse((response) => response.url().endsWith('/api/blacklist'));
 			await artistBlacklist.click();
 			await saved;
-			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), { method: 'unblacklist', id: null, artistId: 'ar6' });
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), {
+				method: 'unblacklist',
+				id: null,
+				artistId: 'ar6',
+				albumId: null
+			});
 			assert.equal(subsonic.state.blacklisted.has('ar6'), false);
 		} finally {
 			subsonic.state.blacklisted.clear();
 			subsonic.state.blacklistCalls.length = 0;
+			await page.close();
+		}
+		assert.deepEqual(problems, []);
+	});
+
+	test('random albums omit blacklisted artists and albums', async () => {
+		const { page, problems } = await watchedPage();
+		subsonic.state.blacklisted.add('ar0');
+		subsonic.state.blacklisted.add('al1');
+		try {
+			await page.goto(app.url + '/albums?sort=random', { waitUntil: 'networkidle' });
+			assert.equal(await page.locator('a.card[href="/albums/al0"]').count(), 0);
+			assert.equal(await page.locator('a.card[href="/albums/al1"]').count(), 0);
+			assert.ok(await page.locator('a.card[href="/albums/al2"]').count());
+		} finally {
+			subsonic.state.blacklisted.clear();
 			await page.close();
 		}
 		assert.deepEqual(problems, []);

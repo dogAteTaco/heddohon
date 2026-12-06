@@ -404,6 +404,7 @@ function toAlbum(raw: Record<string, any>): Album {
 		name: raw.name ?? raw.album ?? 'Unknown album',
 		artistId: raw.artistId ? String(raw.artistId) : null,
 		artist: raw.artist ?? null,
+		blacklisted: raw.blacklisted === true,
 		year: yearOf(raw),
 		genre: raw.genre ?? null,
 		songCount: numberOrNull(raw.songCount),
@@ -1092,7 +1093,7 @@ export const subsonicBackend: MediaBackend = {
 	},
 
 	async setBlacklisted(cred, id, kind, blacklisted) {
-		const key = kind === 'artist' ? 'artistId' : 'id';
+		const key = kind === 'artist' ? 'artistId' : kind === 'album' ? 'albumId' : 'id';
 		await call(cred, blacklisted ? 'blacklist.view' : 'unblacklist.view', { [key]: id });
 	},
 

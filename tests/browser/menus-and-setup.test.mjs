@@ -108,7 +108,7 @@ describe('the menu on a right click', () => {
 		assert.deepEqual(problems, []);
 	});
 
-	test('a song menu blacklists the track, and an album cover menu blacklists its artist', async () => {
+	test('song and album menus blacklist their subjects and an album cover menu can blacklist its artist', async () => {
 		subsonic.state.blacklisted.clear();
 		subsonic.state.blacklistCalls.length = 0;
 		const { page, problems } = await watchedPage();
@@ -118,26 +118,66 @@ describe('the menu on a right click', () => {
 			await track.locator('.title').click({ button: 'right' });
 			await item(page, 'Blacklist song').click();
 			await page.waitForFunction(() => document.querySelector('[role="menu"]') === null);
-			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), { method: 'blacklist', id: 's17a', artistId: null });
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), {
+				method: 'blacklist',
+				id: 's17a',
+				artistId: null,
+				albumId: null
+			});
 
 			await track.locator('.title').click({ button: 'right' });
 			await item(page, 'Remove song from blacklist').click();
 			await page.waitForFunction(() => document.querySelector('[role="menu"]') === null);
-			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), { method: 'unblacklist', id: 's17a', artistId: null });
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), {
+				method: 'unblacklist',
+				id: 's17a',
+				artistId: null,
+				albumId: null
+			});
 
 			await page.goto(app.url + '/artists/ar17', { waitUntil: 'networkidle' });
 			const albumCover = page.locator('a[href="/albums/al17"]').first();
 			await albumCover.click({ button: 'right' });
+			await item(page, 'Blacklist album').click();
+			await page.waitForFunction(() => document.querySelector('[role="menu"]') === null);
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), {
+				method: 'blacklist',
+				id: null,
+				artistId: null,
+				albumId: 'al17'
+			});
+
+			await albumCover.click({ button: 'right' });
+			await item(page, 'Remove album from blacklist').click();
+			await page.waitForFunction(() => document.querySelector('[role="menu"]') === null);
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), {
+				method: 'unblacklist',
+				id: null,
+				artistId: null,
+				albumId: 'al17'
+			});
+
+			await albumCover.click({ button: 'right' });
 			await item(page, 'Blacklist artist').waitFor();
 			await item(page, 'Blacklist artist').click();
 			await page.waitForFunction(() => document.querySelector('[role="menu"]') === null);
-			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), { method: 'blacklist', id: null, artistId: 'ar17' });
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), {
+				method: 'blacklist',
+				id: null,
+				artistId: 'ar17',
+				albumId: null
+			});
 
 			await albumCover.click({ button: 'right' });
 			await item(page, 'Remove artist from blacklist').waitFor();
 			await item(page, 'Remove artist from blacklist').click();
 			await page.waitForFunction(() => document.querySelector('[role="menu"]') === null);
-			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), { method: 'unblacklist', id: null, artistId: 'ar17' });
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), {
+				method: 'unblacklist',
+				id: null,
+				artistId: 'ar17',
+				albumId: null
+			});
 		} finally {
 			subsonic.state.blacklisted.clear();
 			subsonic.state.blacklistCalls.length = 0;

@@ -67,12 +67,16 @@
 
 <style>
 	.back {
+		position: sticky;
+		top: 0;
+		z-index: 5;
 		display: inline-flex;
 		align-items: center;
 		gap: 0.15rem;
 		justify-self: start;
 		margin: 0 0 var(--space-2) -0.35rem;
 		padding: 0.35rem 0.6rem 0.35rem 0.25rem;
+		background: var(--bg-surface);
 		border-radius: var(--r-md);
 		color: var(--text-muted);
 		font-size: 0.875rem;
@@ -85,10 +89,8 @@
 
 	/* The phone layout, where the rail and the path strip are not shown. */
 	@media (max-width: 60rem) {
-		/* Over the page: the album page's hero reaches up over it with a
-		   negative margin, and took the tap. */
+		/* The album page's hero reaches up over it with a negative margin. */
 		.back {
-			position: relative;
 			z-index: 2;
 		}
 	}

@@ -13,6 +13,36 @@ import { subsonic, app, browser, context, pickLabel, optionsOf, shown, watchedPa
 
 setUpSuite();
 
+describe('the artists page', () => {
+	test('scrolls to the top when changing pages', async () => {
+		const { page, problems } = await watchedPage();
+		try {
+			await page.goto(app.url + '/artists', { waitUntil: 'networkidle' });
+			const content = page.locator('main.content');
+			await content.evaluate((element) => {
+				element.style.height = '300px';
+				element.style.minHeight = '0';
+				element.style.overflowY = 'auto';
+				element.scrollTop = element.scrollHeight;
+			});
+			assert.ok(await content.evaluate((element) => element.scrollTop > 0), 'the artists page did not scroll');
+
+			await page.evaluate(() => {
+				const link = document.createElement('a');
+				link.href = '/artists?page=2';
+				document.body.append(link);
+				link.click();
+				link.remove();
+			});
+			await page.waitForURL(/\/artists\?page=2$/);
+			await page.waitForFunction(() => document.querySelector('main.content')?.scrollTop === 0);
+		} finally {
+			await page.close();
+		}
+		assert.deepEqual(problems, []);
+	});
+});
+
 describe('the tint on the rail and the player', () => {
 	/*
 	 * Each surface cross-fades two washes. When the one on screen was hidden

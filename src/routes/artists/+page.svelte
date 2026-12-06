@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { page as pageState } from '$app/state';
 	import { untrack } from 'svelte';
 	import MediaCard from '#lib/components/MediaCard.svelte';
@@ -9,6 +9,15 @@
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
+
+	afterNavigate(({ from, to }) => {
+		if (from?.url.pathname !== '/artists' || to?.url.pathname !== '/artists') return;
+		if (from.url.searchParams.get('page') === to.url.searchParams.get('page')) return;
+
+		const top = { top: 0, behavior: 'instant' as const };
+		document.querySelector<HTMLElement>('main.content')?.scrollTo(top);
+		window.scrollTo(top);
+	});
 
 	// Filtering runs on the server, so it searches the whole library and not
 	// the hundred artists on this page. Debounced, and pushed through the URL, so

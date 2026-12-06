@@ -232,21 +232,6 @@
 				radius="var(--r-md)"
 			/>
 		{/if}
-		{#if onplay || album || artist}
-			<button
-				class="play"
-				class:pending={pending || quickBusy === 'play'}
-				onclick={(event) => {
-					stopCardAction(event);
-					void play();
-				}}
-				aria-label="Play {title}"
-				aria-busy={pending || quickBusy === 'play'}
-			>
-				<span class="glyph"><Icon name="play" size={16} /></span>
-				{#if pending || quickBusy === 'play'}<span class="spinner"><Busy cell={3} /></span>{/if}
-			</button>
-		{/if}
 		{#if album || artist}
 			<div class="quick-tools" role="group" aria-label="{title} quick actions">
 				<FavouriteButton
@@ -274,25 +259,44 @@
 					{/if}
 				{/if}
 			</div>
-			<div class="queue-tools" role="group" aria-label="{title} playback actions">
+		{/if}
+		{#if onplay || album || artist}
+			<div class="playback-tools" role="group" aria-label="{title} playback actions">
+				{#if album || artist}
+					<button
+						class="quick-icon"
+						type="button"
+						disabled={quickBusy !== null}
+						aria-label="Play {title} next"
+						title="Play next"
+						aria-busy={quickBusy === 'next'}
+						onclick={() => void queueAction('next')}
+					><Icon name="skip" size={16} /></button>
+				{/if}
 				<button
-					class="quick-icon"
-					type="button"
-					disabled={quickBusy !== null}
-					aria-label="Play {title} next"
-					title="Play next"
-					aria-busy={quickBusy === 'next'}
-					onclick={() => void queueAction('next')}
-				><Icon name="skip" size={16} /></button>
-				<button
-					class="quick-icon"
-					type="button"
-					disabled={quickBusy !== null}
-					aria-label="Add {title} to the queue"
-					title="Add to queue"
-					aria-busy={quickBusy === 'queue'}
-					onclick={() => void queueAction('queue')}
-				><Icon name="queue" size={16} /></button>
+					class="play"
+					class:pending={pending || quickBusy === 'play'}
+					onclick={(event) => {
+						stopCardAction(event);
+						void play();
+					}}
+					aria-label="Play {title}"
+					aria-busy={pending || quickBusy === 'play'}
+				>
+					<span class="glyph"><Icon name="play" size={16} /></span>
+					{#if pending || quickBusy === 'play'}<span class="spinner"><Busy cell={3} /></span>{/if}
+				</button>
+				{#if album || artist}
+					<button
+						class="quick-icon"
+						type="button"
+						disabled={quickBusy !== null}
+						aria-label="Add {title} to the queue"
+						title="Add to queue"
+						aria-busy={quickBusy === 'queue'}
+						onclick={() => void queueAction('queue')}
+					><Icon name="queue" size={16} /></button>
+				{/if}
 			</div>
 		{/if}
 	</div>
@@ -437,13 +441,25 @@
 		}
 	}
 
-	.play {
-		pointer-events: none;
+	.playback-tools {
 		position: absolute;
-		left: 0.75rem;
-		bottom: 0.75rem;
-		z-index: 2;
+		top: 50%;
+		left: 50%;
+		z-index: 4;
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+		opacity: 0;
+		pointer-events: none;
+		transform: translate(-50%, calc(-50% + 0.2rem));
+		transition:
+			opacity var(--dur-hover) var(--ease-out),
+			transform var(--dur-state) var(--ease-out);
+	}
+
+	.play {
 		display: grid;
+		flex: none;
 		place-items: center;
 		width: 2.5rem;
 		height: 2.5rem;
@@ -451,32 +467,17 @@
 		background: var(--text-strong);
 		color: var(--bg-base);
 		box-shadow: var(--shadow-mid);
-		opacity: 0;
-		transform: translateY(0.3rem);
-		transition:
-			opacity var(--dur-hover) var(--ease-out),
-			transform var(--dur-state) var(--ease-spring);
 		padding: 0.35rem;
 	}
 
-	/*
-	 * Quick actions stay out of the way until a card is hovered or focused.
-	 */
-	.play {
-		pointer-events: auto;
-	}
-
-	.card:hover .play,
-	.card:focus-within .play,
-	.play:focus-visible,
-	.play.pending {
+	.card:hover .playback-tools,
+	.card:focus-within .playback-tools {
 		opacity: 1;
-		transform: translateY(0);
 		pointer-events: auto;
+		transform: translate(-50%, -50%);
 	}
 
-	.quick-tools,
-	.queue-tools {
+	.quick-tools {
 		position: absolute;
 		z-index: 4;
 		display: flex;
@@ -495,16 +496,8 @@
 		right: 0.45rem;
 	}
 
-	.queue-tools {
-		right: 0.75rem;
-		bottom: 0.75rem;
-		transform: translateY(0.2rem);
-	}
-
 	.card:hover .quick-tools,
-	.card:focus-within .quick-tools,
-	.card:hover .queue-tools,
-	.card:focus-within .queue-tools {
+	.card:focus-within .quick-tools {
 		opacity: 1;
 		pointer-events: auto;
 		transform: translateY(0);
@@ -625,14 +618,13 @@
 			font-size: 0.75rem;
 		}
 
-		.quick-card .play {
+		.quick-card .playback-tools {
 			opacity: 1;
-			transform: none;
 			pointer-events: auto;
+			transform: translate(-50%, -50%);
 		}
 
-		.quick-card:not(:hover):not(:focus-within) .quick-tools,
-		.quick-card:not(:hover):not(:focus-within) .queue-tools {
+		.quick-card:not(:hover):not(:focus-within) .quick-tools {
 			opacity: 1;
 			pointer-events: auto;
 			transform: none;

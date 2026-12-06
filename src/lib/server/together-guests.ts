@@ -1,14 +1,13 @@
 /**
- * Guests of a listen-together party: visitors without an account on the host's
- * music server who join under a name, and, while the host allows it, look
- * through the host's library and add to the queue. `together.ts` keeps who
- * they are; this module has what the routes share.
+ * Participants of a listen-together party looking through the host's library
+ * and adding to the queue. `together.ts` keeps who they are; this module has
+ * the shared DTOs and host-library access.
  *
  * A guest looks through the library as the host's account sees it. That is
  * the host's choice, made in the dialog for this party and taken back with
  * one switch ("Listen only"), which refuses every look-up from then on. Only
  * what the page needs of each track, album and artist is sent: no paths,
- * covers, play counts, ratings or favourites of the host's.
+ * play counts, ratings or favourites of the host's.
  */
 import { error, type Cookies, type RequestEvent } from '@sveltejs/kit';
 import { sessionByHandle, type AuthenticatedSession } from './auth';
@@ -39,7 +38,8 @@ export function keepGuestKey(event: RequestEvent, token: string, key: string): v
 
 export function refuseGuest(refusal: GuestRefusal | AddRefusal): never {
 	if (refusal === 'unknown') error(404, 'This listening session has ended.');
-	if (refusal === 'not_guest' || refusal === 'not_member') error(403, 'Join this listening session with a name first.');
+	if (refusal === 'not_guest') error(403, 'Join this listening session with a name first.');
+	if (refusal === 'not_member') error(403, 'Join this listening session as a member first.');
 	if (refusal === 'closed') error(403, 'The host lets everyone listen, and nothing more.');
 	if (refusal === 'limited') error(429, 'Slow down a little and try again.');
 	if (refusal === 'member_full') error(429, 'You have 50 tracks waiting in the queue. Add more once some have played.');
@@ -76,6 +76,7 @@ export interface GuestSong {
 	artistId: string | null;
 	album: string | null;
 	albumId: string | null;
+	coverArt: string | null;
 	duration: number;
 	track: number | null;
 	disc: number | null;
@@ -86,6 +87,7 @@ export interface GuestAlbum {
 	name: string;
 	artist: string | null;
 	artistId: string | null;
+	coverArt: string | null;
 	year: number | null;
 	songCount: number | null;
 	duration: number | null;
@@ -97,6 +99,7 @@ export interface GuestAlbum {
 export interface GuestArtist {
 	id: string;
 	name: string;
+	coverArt: string | null;
 	albumCount: number | null;
 }
 
@@ -107,6 +110,7 @@ export const guestSong = (song: Song): GuestSong => ({
 	artistId: song.artistId,
 	album: song.album,
 	albumId: song.albumId,
+	coverArt: song.coverArt,
 	duration: song.duration,
 	track: song.track,
 	disc: song.disc
@@ -117,6 +121,7 @@ export const guestAlbum = (album: Album): GuestAlbum => ({
 	name: album.name,
 	artist: album.artist,
 	artistId: album.artistId,
+	coverArt: album.coverArt,
 	year: album.year,
 	songCount: album.songCount,
 	duration: album.duration,
@@ -127,5 +132,6 @@ export const guestAlbum = (album: Album): GuestAlbum => ({
 export const guestArtist = (artist: Artist): GuestArtist => ({
 	id: artist.id,
 	name: artist.name,
+	coverArt: artist.coverArt,
 	albumCount: artist.albumCount
 });

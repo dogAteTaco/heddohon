@@ -1,16 +1,19 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	/**
-	 * The host's library, for a guest of a listen-together party while the host
-	 * lets the party add: a search, every artist, the albums, and an album's
-	 * tracks, each with an Add button. `server/together-guests.ts` has what the
-	 * server sends and why.
+	 * The host's library, for a participant of a listen-together party while
+	 * the host lets the party add. Every result has artwork and an Add button.
 	 */
 	import { formatDuration } from '#lib/client/format.ts';
 	import type { GuestAlbum, GuestArtist, GuestSong } from '#lib/server/together-guests.ts';
 	import Icon from './Icon.svelte';
 	import { RELEASE_GROUPS, albumTitle, releaseKind } from '#lib/releases.ts';
 
-	let { base, onadd }: { base: string; onadd: (song: GuestSong) => void | Promise<void> } = $props();
+	let {
+		base,
+		onadd,
+		selected = 'search'
+	}: { base: string; onadd: (song: GuestSong) => void | Promise<void>; selected?: Tab } = $props();
 
 	type Tab = 'search' | 'artists' | 'albums' | 'genres';
 	type View =
@@ -20,7 +23,7 @@
 		| { kind: 'album'; album: { id: string; name: string } };
 	type Sort = 'recentlyAdded' | 'alphabetical' | 'byArtist' | 'random';
 
-	let tab = $state<Tab>('search');
+	let tab = $state<Tab>(untrack(() => selected));
 	/** Opened albums and artists, the last one shown; Back takes one off. */
 	let trail = $state<View[]>([]);
 	const view = $derived<View>(trail.at(-1) ?? { kind: 'tab' });
@@ -73,6 +76,15 @@
 
 	/** Which tracks were just added, for the button's check mark. */
 	let added = $state<Record<string, boolean>>({});
+
+	$effect(() => {
+		const next = selected;
+		if (untrack(() => tab) !== next) void showTab(next);
+	});
+
+	function coverUrl(coverArt: string | null, size = 160): string | null {
+		return coverArt ? `${base}/cover?art=${encodeURIComponent(coverArt)}&size=${size}` : null;
+	}
 
 	async function ask<T>(params: Record<string, string>): Promise<T | null> {
 		loading = true;
@@ -195,6 +207,9 @@
 		{#if !showAlbum}
 			<span class="num hh-muted hh-numeric">{song.track ?? ''}</span>
 		{/if}
+		<span class="thumb">
+			{#if coverUrl(song.coverArt)}<img src={coverUrl(song.coverArt) ?? ''} alt="" loading="lazy" decoding="async" />{:else}<Icon name="album" size={18} />{/if}
+		</span>
 		<span class="text">
 			<span class="title hh-truncate">{song.title}</span>
 			<span class="sub hh-truncate hh-muted">
@@ -210,12 +225,16 @@
 {#snippet albumTable(list: GuestAlbum[], title: string | null = null)}
 	<div class="table" role="table" aria-label={title ?? 'Albums'}>
 		<div class="arow head hh-eyebrow" role="row">
+			<span class="thumb" aria-hidden="true"></span>
 			<span role="columnheader" class:kind={title !== null}>{title ?? 'Album'}</span>
 			<span role="columnheader">Artist</span>
 			<span role="columnheader" class="year">Year</span>
 		</div>
 		{#each list as album (album.id)}
 			<button class="arow" role="row" onclick={() => openAlbum(album)}>
+				<span class="thumb" role="cell">
+					{#if coverUrl(album.coverArt)}<img src={coverUrl(album.coverArt) ?? ''} alt="" loading="lazy" decoding="async" />{:else}<Icon name="album" size={18} />{/if}
+				</span>
 				<span class="title hh-truncate" role="cell">{albumTitle(album)}</span>
 				<span class="hh-muted hh-truncate" role="cell">{album.artist ?? 'Unknown artist'}</span>
 				<span class="hh-muted hh-numeric year" role="cell">{album.year ?? ''}</span>
@@ -227,6 +246,9 @@
 {#snippet artistRow(artist: GuestArtist)}
 	<li>
 		<button class="line" onclick={() => openArtist(artist)}>
+			<span class="thumb">
+				{#if coverUrl(artist.coverArt)}<img src={coverUrl(artist.coverArt) ?? ''} alt="" loading="lazy" decoding="async" />{:else}<Icon name="artist" size={18} />{/if}
+			</span>
 			<span class="text">
 				<span class="title hh-truncate">{artist.name}</span>
 				{#if artist.albumCount}<span class="sub hh-muted">{artist.albumCount === 1 ? '1 album' : `${artist.albumCount} albums`}</span>{/if}
@@ -304,7 +326,7 @@
 		{/if}
 		{#if found.songs.length > 0}
 			<h3 class="hh-eyebrow">Tracks</h3>
-			<ul class="rows">{#each found.songs as song (song.id)}{@render songRow(song, true)}{/each}</ul>
+			<ul class="rows" aria-label="Search results">{#each found.songs as song (song.id)}{@render songRow(song, true)}{/each}</ul>
 		{/if}
 	{:else if tab === 'artists'}
 		<input class="hh-input" type="search" bind:value={artistFilter} maxlength="100" placeholder="Filter artists" aria-label="Filter artists" />
@@ -566,9 +588,9 @@
 
 	.arow {
 		display: grid;
-		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) 4.5ch;
+		grid-template-columns: 2.5rem minmax(0, 3fr) minmax(0, 2fr) 4.5ch;
 		gap: var(--space-3);
-		align-items: baseline;
+		align-items: center;
 		width: 100%;
 		min-width: 0;
 		padding: 0.4rem 0;
@@ -581,6 +603,25 @@
 		padding-top: 0;
 		font-size: 0.75rem;
 		color: var(--text-muted);
+	}
+
+	.thumb {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 2.5rem;
+		aspect-ratio: 1;
+		overflow: hidden;
+		border-radius: var(--r-sm);
+		background: var(--bg-sunken);
+		color: var(--text-muted);
+	}
+
+	.thumb img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
 	}
 
 	/* A release kind names its table in the first column's heading, in bold. */

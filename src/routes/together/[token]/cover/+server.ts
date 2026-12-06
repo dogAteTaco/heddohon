@@ -3,18 +3,28 @@ import type { RequestHandler } from './$types';
 import { sessionByHandle } from '#lib/server/auth.ts';
 import { backendFor } from '#lib/server/backends/index.ts';
 import { nearestCoverSize, proxySharedMedia, streamRequestFrom } from '#lib/server/proxy.ts';
-import { partyFor, togetherEnabled } from '#lib/server/together.ts';
+import { guestsEnabled, partyFor, partyLibraryAccess, togetherEnabled } from '#lib/server/together.ts';
+import { guestKey, hostSession, refuseGuest } from '#lib/server/together-guests.ts';
 
 /** The cover of the track the party is on; `?song=` as for the stream. */
 const handler: RequestHandler = async (event) => {
 	const party = togetherEnabled() ? partyFor(event.params.token, event.locals.session) : null;
+	const libraryArt = event.url.searchParams.get('art');
+	const size = nearestCoverSize(event.url.searchParams.get('size'));
+	const req = streamRequestFrom(event);
+	if (libraryArt !== null) {
+		if (!togetherEnabled() || (!event.locals.session && !guestsEnabled())) error(404, 'Not found');
+		if (libraryArt.length === 0 || libraryArt.length > 255) error(400, 'art is required');
+		const access = partyLibraryAccess(event.params.token, event.locals.session, guestKey(event.cookies));
+		if (typeof access === 'string') refuseGuest(access);
+		const host = await hostSession(access);
+		return proxySharedMedia(event, 'cover', () => backendFor(host.account.backend).openCover(host.credential, libraryArt, size, req));
+	}
 	const songId = event.url.searchParams.get('song');
 	const coverId = party?.state?.coverArt;
 	if (!party?.state || !coverId || songId !== party.state.songId) error(404, 'Not found');
 	const host = await sessionByHandle(party.accountId, party.session);
 	if (!host) error(404, 'Not found');
-	const size = nearestCoverSize(event.url.searchParams.get('size'));
-	const req = streamRequestFrom(event);
 	return proxySharedMedia(event, 'cover', () => backendFor(party.backend).openCover(host.credential, coverId, size, req));
 };
 

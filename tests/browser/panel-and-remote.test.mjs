@@ -645,7 +645,7 @@ describe('playback on another browser', () => {
 					return `${row.querySelector('.row-title')?.textContent.trim()}${by ? ` (${by[1]})` : ''}`;
 				});
 			});
-		/** What a party page shows as up next, each row with who added it and whether it can be taken back. */
+		/** What a party page shows as up next, each row with who added it. */
 		const upNext = (page) =>
 			page.evaluate(() =>
 				[...document.querySelectorAll('ol.rows > li')].map((row) => {
@@ -693,30 +693,29 @@ describe('playback on another browser', () => {
 			await member.goto(link, { waitUntil: 'load' });
 			assert.equal(await member.locator('form.search').count(), 0, 'the search is there before the member joined');
 			await member.getByRole('button', { name: 'Join as seconduser' }).click();
-			const search = member.getByRole('searchbox', { name: 'Search your library' });
+			await member.locator('nav.rail').getByRole('link', { name: 'Artists' }).waitFor({ timeout: 5000 });
+			const search = member.getByRole('searchbox', { name: 'Search the library' });
 			await search.waitFor({ timeout: 5000 });
 			await hostPage.locator('aside.panel .live', { hasText: '2 listening' }).waitFor({ timeout: 5000 });
 
 			await search.fill('Artist 0005');
 			await search.press('Enter');
-			await member.getByRole('list', { name: 'Search results' }).getByRole('listitem').nth(2).waitFor({ timeout: 5000 });
+			await member.getByRole('list', { name: 'Search results' }).getByRole('listitem').nth(1).waitFor({ timeout: 5000 });
+			assert.ok((await member.locator('ul[aria-label="Search results"] img').count()) > 0, 'the shared catalog has no artwork');
 			await add('Song 5a');
 			await told('Song 5a was added.');
 			// Inside the 2 seconds.
 			await add('Song 6b');
 			await told('One track every 2 seconds.');
 			await gap();
-			await add('Song 7a');
-			await told("Not in the host's library");
-			await gap();
 			await add('Song 6b');
 			await told('Song 6b was added.');
 
 			// After the current track, in the order added, ahead of the host's own next track.
 			await settles(hostQueue, ['Song 17a', 'Song 5a (seconduser)', 'Song 6b (seconduser)', 'Song 17b'], "the host's queue after two additions");
-			await settles(() => upNext(member), ['Song 5a (you) [Remove]', 'Song 6b (you) [Remove]', 'Song 17b'], 'what the member is shown');
+			await settles(() => upNext(member), ['Song 5a (you)', 'Song 6b (you)', 'Song 17b'], 'what the member is shown');
 			await settles(() => upNext(visitor), ['Song 5a (seconduser)', 'Song 6b (seconduser)', 'Song 17b'], 'what the visitor is shown');
-			assert.equal(await visitor.getByRole('searchbox', { name: 'Search your library' }).count(), 0, "a guest has the member's search");
+			assert.equal(await visitor.getByRole('searchbox', { name: 'Search the library' }).count(), 1, "a guest did not get the shared catalog");
 			await visitor.getByRole('tablist', { name: 'Look through the library' }).waitFor({ timeout: 5000 });
 
 			await hostPage.locator('aside.panel button.step').nth(1).click();

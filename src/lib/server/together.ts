@@ -82,8 +82,8 @@ export interface MemberView {
 /**
  * What the host lets the people with the link do. `listen`: they hear what
  * plays, see what is up next and react, and nothing is added. `add`: members
- * add from their own library, and guests may look through the host's library
- * (`together-guests.ts`) and add from it.
+ * and guests may look through the host's catalog and add from it; the host's
+ * browser remains in control of playback and queue order.
  */
 export type PartyAccessMode = 'listen' | 'add';
 export const ACCESS_MODES: readonly PartyAccessMode[] = ['listen', 'add'];
@@ -868,7 +868,19 @@ function guestOf(party: Party, key: string | null): Member | undefined {
 	return party.members.get(id);
 }
 
-export type GuestRefusal = 'unknown' | 'not_guest' | 'closed' | 'limited';
+export type GuestRefusal = 'unknown' | 'not_guest' | 'not_member' | 'closed' | 'limited';
+
+function browseMember(
+	party: Party,
+	member: Member
+): { accountId: string; session: string; backend: Party['backend'] } | 'closed' | 'limited' {
+	if (party.access !== 'add') return 'closed';
+	const now = Date.now();
+	if (now - member.browsing.since > BROWSE_WINDOW_MS) member.browsing = { since: now, count: 0 };
+	if (member.browsing.count >= BROWSE_PER_WINDOW) return 'limited';
+	member.browsing.count += 1;
+	return { accountId: party.accountId, session: party.session, backend: party.backend };
+}
 
 /**
  * Whether a guest may look in the host's library now, and as whom: the host's
@@ -880,16 +892,33 @@ export function guestBrowse(token: string, key: string | null): { accountId: str
 	if (!party) return 'unknown';
 	const member = guestOf(party, key);
 	if (!member) return 'not_guest';
+	return browseMember(party, member);
+}
+
+/** Whether a joined account may look through the host's library. */
+export function memberBrowse(
+	token: string,
+	viewer: AuthenticatedSession
+): { accountId: string; session: string; backend: Party['backend'] } | GuestRefusal {
+	const party = behind(token);
+	if (!party) return 'unknown';
+	const member = memberOf(party, viewer);
+	if (!member) return 'not_member';
+	return browseMember(party, member);
+}
+
+/** Checks a joined participant's artwork request without charging the list-query limit. */
+export function partyLibraryAccess(
+	token: string,
+	viewer: AuthenticatedSession | null,
+	key: string | null
+): { accountId: string; session: string; backend: Party['backend'] } | GuestRefusal {
+	const party = behind(token);
+	if (!party) return 'unknown';
+	const member = viewer ? memberOf(party, viewer) : guestOf(party, key);
+	if (!member) return viewer ? 'not_member' : 'not_guest';
 	if (party.access !== 'add') return 'closed';
-	const now = Date.now();
-	if (now - member.browsing.since > BROWSE_WINDOW_MS) member.browsing = { since: now, count: 0 };
-	if (member.browsing.count >= BROWSE_PER_WINDOW) return 'limited';
-	member.browsing.count += 1;
-	return {
-		accountId: party.accountId,
-		session: party.session,
-		backend: party.backend
-	};
+	return { accountId: party.accountId, session: party.session, backend: party.backend };
 }
 
 /** As `admit`, for a guest. */

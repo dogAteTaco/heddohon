@@ -1,6 +1,6 @@
 import { json, error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { admitGuest, enqueueGuest, guestsEnabled, withdrawGuest } from '#lib/server/together.ts';
+import { admitGuest, enqueueGuest, guestsEnabled } from '#lib/server/together.ts';
 import { asHost, guestKey, hostSession, refuseGuest } from '#lib/server/together-guests.ts';
 
 /**
@@ -27,13 +27,8 @@ export const POST: RequestHandler = async (event) => {
 	return json(added);
 };
 
-/** A guest takes back a track they added that has not played yet. */
-export const DELETE: RequestHandler = async ({ params, request, cookies }) => {
+/** Only the host controls queue removal and ordering. */
+export const DELETE: RequestHandler = async () => {
 	if (!guestsEnabled()) error(404, 'Not found');
-	const body = (await request.json().catch(() => null)) as {
-		entry?: unknown;
-	} | null;
-	if (!body || typeof body.entry !== 'string' || body.entry.length > 64) error(400, 'entry is required');
-	if (!withdrawGuest(params.token, guestKey(cookies), body.entry)) error(404, 'Not a track you added');
-	return json({ removed: true });
+	error(403, 'Only the host can remove tracks from the queue.');
 };

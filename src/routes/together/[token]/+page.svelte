@@ -9,21 +9,22 @@
 	 * position, corrected when it has drifted more than 0.75 seconds.
 	 *
 	 * A visitor signed in on the host's music server joins as a member with the
-	 * same press: shown to the host by name, with a search of their own library
-	 * and an Add button on each result. Everyone sees what is up next and who
-	 * added it, and a member can take back a track of their own.
+	 * same press. Once the host allows additions, members and guests browse the
+	 * host's catalog and can add tracks, but only the host controls the queue.
 	 *
 	 * Where guests are switched on (`HEDDOHON_TOGETHER_GUESTS`, `data.guests`),
 	 * anyone else joins as a guest under a name they type, and otherwise only
-	 * listens. While the host lets
-	 * the party add, a guest looks through the host's library
-	 * (`TogetherLibrary`) and adds from it; `server/together-guests.ts` has how.
-	 * The artist and the album of what plays then open in that library.
+	 * listens. While the host lets the party add, all participants browse the
+	 * host's catalog (`TogetherLibrary`) and add from it. The artist and album
+	 * of what plays then open in that library.
 	 */
 	import { onMount, untrack } from 'svelte';
+	import { page } from '$app/state';
 	import { colorOfImage, DEFAULT_ARTWORK_COLOR, holdArtworkColor } from '#lib/client/artwork.ts';
 	import { formatDuration } from '#lib/client/format.ts';
+	import Icon from '#lib/components/Icon.svelte';
 	import Reactions from '#lib/components/Reactions.svelte';
+	import Sidebar from '#lib/components/Sidebar.svelte';
 	import type { FloatingReaction } from '#lib/client/together.svelte.ts';
 	import type { MemberView, PartyState, QueueRow } from '#lib/server/together.ts';
 	import ElasticSlider from '#lib/components/bits/ElasticSlider.svelte';
@@ -69,10 +70,6 @@
 	const asGuest = $derived(!mayAdd && data.guests);
 	let member = $state<MemberView | null>(null);
 	let removed = $state(false);
-	let query = $state('');
-	let results = $state<Song[]>([]);
-	let searched = $state(false);
-	let searching = $state(false);
 	let note = $state<{ text: string; failed: boolean } | null>(null);
 	/** What the host lets the party do; the event stream keeps it current. */
 	let access = $state<PartyAccessMode>(untrack(() => data.access));
@@ -82,10 +79,20 @@
 
 	const base = $derived(`/together/${encodeURIComponent(data.token)}`);
 	const queueUrl = $derived(mayAdd ? `${base}/queue` : `${base}/guest/queue`);
-	/** The guest's library, for the links on the artist and the album of what plays now. */
+	/** The host's catalog, for every participant while additions are allowed. */
 	let library = $state<ReturnType<typeof TogetherLibrary> | null>(null);
 	let libraryAt = $state<HTMLElement | null>(null);
-	const browsable = $derived(!!member && access === 'add' && !mayAdd);
+	const browsable = $derived(!!member && access === 'add');
+	const partyView = $derived(page.url.searchParams.get('view') ?? 'now');
+	const selectedTab = $derived.by(() => {
+		const view = page.url.searchParams.get('view');
+		return view === 'artists' || view === 'albums' || view === 'genres' ? view : 'search';
+	});
+
+	function leaveParty() {
+		window.location.assign(data.viewer ? '/' : '/login');
+	}
+
 	async function showInLibrary(kind: 'artist' | 'album') {
 		if (!current || !library) return;
 		const target = kind === 'artist' ? { id: current.artistId ?? null, name: current.artist } : { id: current.albumId ?? null, name: current.album };
@@ -196,24 +203,6 @@
 		else if (response) problem = (await response.json().catch(() => null))?.message ?? 'You could not join under that name.';
 	}
 
-	async function search(event: SubmitEvent) {
-		event.preventDefault();
-		const wanted = query.trim();
-		if (wanted.length < 2) return;
-		searching = true;
-		note = null;
-		try {
-			const response = await fetch(`/api/search?q=${encodeURIComponent(wanted)}`);
-			if (!response.ok) throw new Error('search failed');
-			results = (await response.json()).songs as Song[];
-			searched = true;
-		} catch {
-			note = { text: 'The search did not come back. Try again.', failed: true };
-		} finally {
-			searching = false;
-		}
-	}
-
 	async function add(song: Pick<Song, 'id' | 'title'>) {
 		const response = await fetch(queueUrl, {
 			method: 'POST',
@@ -223,14 +212,6 @@
 		note = response?.ok
 			? { text: `${song.title} was added.`, failed: false }
 			: { text: (await response?.json().catch(() => null))?.message ?? 'The track could not be added.', failed: true };
-	}
-
-	async function takeBack(row: QueueRow) {
-		await fetch(queueUrl, {
-			method: 'DELETE',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ entry: row.entry })
-		}).catch(() => undefined);
 	}
 
 	async function react(emoji: string) {
@@ -336,7 +317,22 @@
 <div class="hh-ambience" aria-hidden="true"></div>
 <Reactions {reactions} />
 
-<main class="stage">
+<div class="party-shell">
+	<Sidebar appName={page.data.appName ?? 'Heddohon'} party={{ base, browsable }} onLeave={leaveParty} />
+	<div class="party-main">
+		<nav class="mobile-nav" aria-label="Listening party navigation">
+			<a href={`${base}?view=now#now-playing`} aria-current={partyView === 'now' ? 'page' : undefined}><Icon name="home" size={17} />Now</a>
+			{#if browsable}
+				<a href={`${base}?view=search#library`} aria-current={partyView === 'search' ? 'page' : undefined}><Icon name="search" size={17} />Search</a>
+				<a href={`${base}?view=artists#library`} aria-current={partyView === 'artists' ? 'page' : undefined}><Icon name="artist" size={17} />Artists</a>
+				<a href={`${base}?view=albums#library`} aria-current={partyView === 'albums' ? 'page' : undefined}><Icon name="album" size={17} />Albums</a>
+				<a href={`${base}?view=genres#library`} aria-current={partyView === 'genres' ? 'page' : undefined}><Icon name="genre" size={17} />Genres</a>
+			{/if}
+			<a href={`${base}?view=queue#queue`} aria-current={partyView === 'queue' ? 'page' : undefined}><Icon name="queue" size={17} />Queue</a>
+			<button type="button" onclick={leaveParty}><Icon name="logout" size={17} />Leave</button>
+		</nav>
+
+<main class="stage" id="now-playing">
 	<div class="art">
 		{#if coverUrl}
 			<img bind:this={cover} src={coverUrl} alt="" />
@@ -415,42 +411,14 @@
 
 	{#if !ended && !removed}
 		<section class="next">
-			{#if member && access === 'add' && !mayAdd}
+			{#if browsable}
 				{#if note}<p class="note" class:failed={note.failed} role="status">{note.text}</p>{/if}
-				<div class="library-at" bind:this={libraryAt}>
-					<TogetherLibrary bind:this={library} {base} onadd={add} />
+				<div class="library-at" bind:this={libraryAt} id="library">
+					<TogetherLibrary bind:this={library} {base} onadd={add} selected={selectedTab} />
 				</div>
-			{:else if member && access === 'add'}
-				<form class="search" role="search" onsubmit={search}>
-					<input
-						class="hh-input"
-						type="search"
-						bind:value={query}
-						maxlength="200"
-						placeholder="Search your library for a track to add"
-						aria-label="Search your library"
-					/>
-					<button class="hh-button" disabled={searching}>Search</button>
-				</form>
-				{#if note}<p class="note" class:failed={note.failed} role="status">{note.text}</p>{/if}
-				{#if results.length > 0}
-					<ul class="rows found" aria-label="Search results">
-						{#each results as song (song.id)}
-							<li>
-								<span class="text">
-									<span class="title hh-truncate">{song.title}</span>
-									<span class="sub hh-truncate hh-muted">{song.artist ?? 'Unknown artist'}</span>
-								</span>
-								<button class="hh-button" onclick={() => add(song)} aria-label="Add {song.title} to the queue">Add</button>
-							</li>
-						{/each}
-					</ul>
-				{:else if searched}
-					<p class="hh-muted empty">Nothing found.</p>
-				{/if}
 			{/if}
 
-			<h2 class="hh-eyebrow">Up next</h2>
+			<h2 class="hh-eyebrow" id="queue">Up next</h2>
 			{#if queue.length === 0}
 				<p class="hh-muted empty">Nothing is queued.</p>
 			{:else}
@@ -463,9 +431,6 @@
 									{row.artist ?? 'Unknown artist'}{#if row.by}{` · Added by ${row.by.id === member?.id ? 'you' : row.by.name}`}{/if}
 								</span>
 							</span>
-							{#if row.entry && member && row.by?.id === member.id}
-								<button class="hh-button" onclick={() => takeBack(row)} aria-label="Remove {row.title} from the queue">Remove</button>
-							{/if}
 						</li>
 					{/each}
 				</ol>
@@ -474,6 +439,8 @@
 		</section>
 	{/if}
 </main>
+	</div>
+</div>
 
 <audio class="together-audio" bind:this={audio} preload="auto"></audio>
 
@@ -482,6 +449,22 @@
 	.hh-ambience {
 		position: fixed;
 		inset: 0;
+	}
+
+	.party-shell {
+		display: grid;
+		grid-template-areas: 'rail main';
+		grid-template-columns: var(--rail-width) minmax(0, 1fr);
+		min-height: 100dvh;
+	}
+
+	.party-main {
+		grid-area: main;
+		min-width: 0;
+	}
+
+	.mobile-nav {
+		display: none;
 	}
 
 	.stage {
@@ -493,7 +476,7 @@
 		justify-content: center;
 		gap: var(--space-7);
 		padding: var(--space-6) var(--space-5);
-		padding-top: var(--bare-top);
+		padding-top: var(--space-6);
 		color: var(--text-default);
 	}
 
@@ -650,29 +633,12 @@
 		margin: 0;
 	}
 
-	.search {
-		display: flex;
-		gap: var(--space-2);
-	}
-
-	.search .hh-input {
-		flex: 1;
-		min-width: 0;
-	}
-
 	.rows {
 		display: grid;
 		gap: var(--space-2);
 		margin: 0;
 		padding: 0;
 		list-style: none;
-	}
-
-	/* 24 results at most: five and a half rows show, and the rest scroll, so what is up next stays in reach. */
-	.found {
-		max-height: 15rem;
-		overflow-y: auto;
-		padding-right: var(--space-2);
 	}
 
 	.rows li {
@@ -703,14 +669,45 @@
 		color: var(--danger);
 	}
 
-	.next .hh-button {
-		flex: none;
-		padding: 0.4rem 0.8rem;
-		border-radius: var(--r-md);
-		font-size: 0.8125rem;
-	}
+	@media (max-width: 60rem) {
+		.party-shell {
+			grid-template-areas: 'main';
+			grid-template-columns: minmax(0, 1fr);
+		}
 
-	@media (max-width: 44rem) {
+		.mobile-nav {
+			position: sticky;
+			top: 0;
+			z-index: 20;
+			display: flex;
+			align-items: center;
+			gap: var(--space-1);
+			overflow-x: auto;
+			padding: var(--space-2);
+			border-bottom: 1px solid var(--border-hairline);
+			background: color-mix(in srgb, var(--bg-surface) 86%, transparent);
+			-webkit-backdrop-filter: var(--control-blur);
+			backdrop-filter: var(--control-blur);
+		}
+
+		.mobile-nav a,
+		.mobile-nav button {
+			display: inline-flex;
+			align-items: center;
+			gap: 0.35rem;
+			flex: none;
+			padding: 0.45rem 0.6rem;
+			border-radius: var(--r-pill);
+			font-size: 0.8125rem;
+			white-space: nowrap;
+			color: var(--text-default);
+		}
+
+		.mobile-nav [aria-current='page'] {
+			background: var(--bg-hover);
+			color: var(--text-strong);
+		}
+
 		.stage {
 			grid-template-columns: minmax(0, 20rem);
 			gap: var(--space-5);

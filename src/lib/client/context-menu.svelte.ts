@@ -1,5 +1,5 @@
 /**
- * The state behind the menu a right click opens on a song or an album.
+ * The state behind the menu a right click opens on a song, album or artist.
  *
  * The menu is one element mounted in the root layout, like the playlist
  * picker and for its reason: a library page renders hundreds of rows and
@@ -21,6 +21,16 @@ export interface MenuAlbum {
 	rating?: number | null;
 }
 
+/** What an artist card knows of the artist for its menu. */
+export interface MenuArtist {
+	id: string;
+	name: string;
+	albumCount: number | null;
+	coverArt: string | null;
+	starred: boolean;
+	blacklisted?: boolean;
+}
+
 export type MenuSubject =
 	| {
 			kind: 'song';
@@ -31,6 +41,7 @@ export type MenuSubject =
 			remove: { label: string; run: () => void } | null;
 	  }
 	| { kind: 'album'; album: MenuAlbum }
+	| { kind: 'artist'; artist: MenuArtist }
 	/** The songs picked in a list, opened on one of them; see `selection.svelte.ts`. */
 	| { kind: 'selection' };
 

@@ -23,6 +23,7 @@
 <a
 	class="tile"
 	href="/albums/{album.id}"
+	data-sveltekit-preload-data="off"
 	onclick={open}
 	onpointerenter={() => warmAlbumCover(album.coverArt)}
 	onfocusin={() => warmAlbumCover(album.coverArt)}

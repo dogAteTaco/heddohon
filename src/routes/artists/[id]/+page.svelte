@@ -3,6 +3,8 @@
 	import Cover from '#lib/components/Cover.svelte';
 	import FeaturedRelease from '#lib/components/FeaturedRelease.svelte';
 	import FavouriteButton from '#lib/components/FavouriteButton.svelte';
+	import BlacklistButton from '#lib/components/BlacklistButton.svelte';
+	import { page } from '$app/state';
 	import MixButton from '#lib/components/MixButton.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import MediaCard from '#lib/components/MediaCard.svelte';
@@ -104,6 +106,9 @@
 				</button>
 				<MixButton of="artist" id={artist.id} />
 				<FavouriteButton id={artist.id} kind="artist" starred={artist.starred} size={20} labelled />
+				{#if page.data.blacklisting}
+					<BlacklistButton id={artist.id} kind="artist" blacklisted={artist.blacklisted} labelled />
+				{/if}
 			</div>
 		</div>
 	</header>
@@ -150,6 +155,7 @@
 					title={albumTitle(album)}
 					subtitle={[album.artist, album.year].filter(Boolean).join(' · ') || null}
 					coverArt={album.coverArt}
+					album={album}
 					onplay={() => playContainer('album', album.id)}
 				/>
 			{/each}
@@ -171,6 +177,7 @@
 						subtitle={suggestion.albumCount ? `${suggestion.albumCount} album${suggestion.albumCount === 1 ? '' : 's'}` : null}
 						coverArt={suggestion.coverArt}
 						portrait
+						artist={suggestion}
 						onplay={() => playContainer('artist', suggestion.id)}
 					/>
 				{/each}

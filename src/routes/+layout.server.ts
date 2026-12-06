@@ -28,6 +28,7 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 			radio: false,
 			profiles: false,
 			ratings: false,
+			blacklisting: false,
 			analysis: false,
 			account: null,
 			serverLabel: '',
@@ -66,6 +67,8 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 		// Whether the music server keeps star ratings (Navidrome does, Jellyfin
 		// does not). The stars are drawn only where a press can be saved.
 		ratings: Boolean(session && backendFor(session.account.backend).setRating),
+		// Whether this music server can blacklist tracks and artists.
+		blacklisting: Boolean(session && backendFor(session.account.backend).setBlacklisted),
 		// Whether Track details asks for a song's tempo, key and loudness; see `/api/sound/[id]`.
 		analysis: cfg.analysis,
 		account: session?.account ?? null,

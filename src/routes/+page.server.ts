@@ -9,6 +9,7 @@ import { unseenFeatures } from '#lib/server/features.ts';
 import { analysisStopped } from '#lib/server/analysis/job.ts';
 import { ensureHandle, getProfile } from '#lib/server/listening.ts';
 import { profilesOn } from '#lib/server/profilepage.ts';
+import { randomSongs } from '#lib/server/blacklist.ts';
 
 /** Favourite songs shown on the home page. */
 const FAVOURITES_SHOWN = 8;
@@ -25,7 +26,8 @@ const REDISCOVER_SHOWN = 12;
  * one row out.
  */
 export const load: PageServerLoad = async ({ locals }) => {
-	const { backend, credential, accountId } = libraryContext(locals);
+	const ctx = libraryContext(locals);
+	const { backend, credential, accountId } = ctx;
 
 	/*
 	 * Streamed, not awaited with the shelves above it.
@@ -97,7 +99,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		recentlyAdded: backend.getAlbums(credential, { sort: 'recentlyAdded', limit: 12, offset: 0 }),
 		mostPlayed: backend.getAlbums(credential, { sort: 'mostPlayed', limit: 12, offset: 0 }),
 		recentlyPlayed: backend.getAlbums(credential, { sort: 'recentlyPlayed', limit: RESUME_SHOWN, offset: 0 }),
-		discover: backend.getRandomSongs(credential, 12)
+		discover: randomSongs(ctx, 12)
 	});
 
 	// The account's own profile, for the picture in the masthead that leads to

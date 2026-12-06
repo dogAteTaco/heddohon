@@ -5,6 +5,7 @@
 	import MediaCard from '#lib/components/MediaCard.svelte';
 	import MediaGrid from '#lib/components/MediaGrid.svelte';
 	import Pager from '#lib/components/Pager.svelte';
+	import { playContainer } from '#lib/client/actions.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -106,6 +107,8 @@
 								subtitle={albumCount(artist.albumCount)}
 								coverArt={artist.coverArt}
 								portrait
+								artist={artist}
+								onplay={() => playContainer('artist', artist.id)}
 							/>
 						{/each}
 					</MediaGrid>

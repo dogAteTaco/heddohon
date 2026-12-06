@@ -29,7 +29,7 @@ export function guestKey(cookies: Cookies): string | null {
 
 export function keepGuestKey(event: RequestEvent, token: string, key: string): void {
 	event.cookies.set(COOKIE, key, {
-		path: `/together/${token}`,
+		path: `/together/${encodeURIComponent(token)}`,
 		httpOnly: true,
 		sameSite: 'strict',
 		secure: event.url.protocol === 'https:',

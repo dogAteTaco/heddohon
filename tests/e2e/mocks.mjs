@@ -108,6 +108,8 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 			['s0a', '2026-01-01T00:00:00Z'],
 			['s1a', '2026-01-02T00:00:00Z']
 		]),
+		blacklisted: new Set(),
+		blacklistCalls: [],
 		/**
 		 * The libraries `getMusicFolders` lists. Each holds a folder per artist
 		 * (`d-ar{i}`) and one empty folder, `d-empty`, under a top folder
@@ -282,6 +284,7 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 		samplingRate: 44100,
 		size: 20_000_000,
 		starred: state.starred.get(`s${i}${side}`),
+		blacklisted: state.blacklisted.has(`s${i}${side}`),
 		userRating: state.ratings.get(`s${i}${side}`),
 		...(state.songGenre ? { genre: state.songGenre } : {}),
 		...(state.replayGains.has(`s${i}${side}`) ? { replayGain: state.replayGains.get(`s${i}${side}`) } : {}),
@@ -307,7 +310,14 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 		...(i === 29 ? { originalReleaseDate: { year: 1979, month: 5, day: 1 } } : {}),
 		...(i === 28 ? { originalReleaseDate: { year: 0 } } : {})
 	});
-	const artist = (i) => ({ id: `ar${i}`, name: name(i), albumCount: i === 0 ? 2 : 1, coverArt: `ar-${i}` });
+	const artist = (i) => ({
+		id: `ar${i}`,
+		name: name(i),
+		albumCount: i === 0 ? 2 : 1,
+		coverArt: `ar-${i}`,
+		starred: state.starred.get(`ar${i}`),
+		blacklisted: state.blacklisted.has(`ar${i}`)
+	});
 	const index = (id) => Number.parseInt(String(id).replace(/^\D+/, ''), 10);
 
 	/**
@@ -341,6 +351,7 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 			sampleRate: s.samplingRate,
 			channels: 2,
 			...(s.starred ? { starred: true, starredAt: s.starred } : {}),
+			...(s.blacklisted ? { blacklisted: true } : {}),
 			...(s.userRating ? { rating: s.userRating } : {}),
 			...(s.playCount === undefined ? {} : { playCount: s.playCount }),
 			...(s.replayGain
@@ -640,16 +651,29 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 				return send(ok({ song: song(i, id.endsWith('b') ? 'b' : 'a') }));
 			}
 			case 'getStarred2': {
-				const songs = [...state.starred.keys()].filter((id) => !id.startsWith('al')).map((id) => song(index(id), id.endsWith('b') ? 'b' : 'a'));
+				const songs = [...state.starred.keys()]
+					.filter((id) => id.startsWith('s'))
+					.map((id) => song(index(id), id.endsWith('b') ? 'b' : 'a'));
 				const albums = [...state.starred.keys()].filter((id) => id.startsWith('al')).map((id) => ({ ...album(index(id)), starred: state.starred.get(id) }));
-				return send(ok({ starred2: { song: songs, album: albums, artist: [] } }));
+				const artists = [...state.starred.keys()].filter((id) => id.startsWith('ar')).map((id) => artist(index(id)));
+				return send(ok({ starred2: { song: songs, album: albums, artist: artists } }));
 			}
 			case 'star':
-				for (const id of [...p.getAll('id'), ...p.getAll('albumId')]) state.starred.set(id, new Date().toISOString());
+				for (const id of [...p.getAll('id'), ...p.getAll('albumId'), ...p.getAll('artistId')]) state.starred.set(id, new Date().toISOString());
 				return send(ok({}));
 			case 'unstar':
-				for (const id of [...p.getAll('id'), ...p.getAll('albumId')]) state.starred.delete(id);
+				for (const id of [...p.getAll('id'), ...p.getAll('albumId'), ...p.getAll('artistId')]) state.starred.delete(id);
 				return send(ok({}));
+			case 'blacklist':
+			case 'unblacklist': {
+				state.blacklistCalls.push({ method, id: p.get('id'), artistId: p.get('artistId') });
+				const ids = [...p.getAll('id'), ...p.getAll('artistId')];
+				for (const id of ids) {
+					if (method === 'blacklist') state.blacklisted.add(id);
+					else state.blacklisted.delete(id);
+				}
+				return send(ok({}));
+			}
 			case 'getLyricsBySongId': {
 				const lines = state.lyrics.get(p.get('id'));
 				return send(ok({ lyricsList: lines ? { structuredLyrics: [{ synced: true, line: lines }] } : {} }));

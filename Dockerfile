@@ -135,7 +135,10 @@ COPY --from=ffmpeg /opt/ffmpeg/licenses /usr/local/share/licenses/ffmpeg
 # server could not write it until someone ran `chown` on the host. Started
 # with `--user`, the entrypoint has no root and runs the server as that user.
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN mkdir -p /data && chown -R node:node /data /app && chmod 0755 /usr/local/bin/docker-entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh \
+	&& mkdir -p /data \
+	&& chown -R node:node /data /app \
+	&& chmod 0755 /usr/local/bin/docker-entrypoint.sh
 
 VOLUME ["/data"]
 EXPOSE 3000

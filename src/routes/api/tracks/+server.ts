@@ -10,6 +10,7 @@ import { dailyMixes } from '#lib/server/mixes.ts';
 import { soundIndex } from '#lib/server/analysis/results.ts';
 import { soundAlikeMix } from '#lib/server/analysis/similar.ts';
 import type { MixSeed, Song } from '#lib/types.ts';
+import { blacklistedArtistIds, excludingBlacklistedSongs, randomSongs } from '#lib/server/blacklist.ts';
 
 type Source = 'album' | 'playlist' | 'artist' | 'genre' | 'folder' | 'starred' | 'random' | 'mix' | 'sound' | 'daily';
 
@@ -114,15 +115,27 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 				if (!MIX_SEEDS.includes(of as MixSeed)) error(400, `of must be one of ${MIX_SEEDS.join(', ')}`);
 				// 100 tracks, about five hours. A mix is ranked by likeness to its
 				// seed, so its tail is the least like it.
-				songs = await backend.getInstantMix(cred, of as MixSeed, id!, 100);
+				const [candidates, blacklisted] = await Promise.all([
+					backend.getInstantMix(cred, of as MixSeed, id!, 100),
+					blacklistedArtistIds(ctx)
+				]);
+				songs = excludingBlacklistedSongs(candidates, blacklisted);
 				break;
 			}
 			// Songs that sound like this one, from sound analysis (#323). Empty
 			// where the server does not analyse or the song is not measured.
 			case 'sound': {
 				const index = config().analysis ? soundIndex(session.account.backend) : null;
-				const [seed] = index?.has(id!) ? await backend.getSongs(cred, [id!]) : [];
-				songs = index && seed?.id === id ? await soundAlikeMix(index, (ids) => backend.getSongs(cred, ids), seed) : [];
+				if (!index?.has(id!)) {
+					songs = [];
+					break;
+				}
+				const [[seed], blacklisted] = await Promise.all([
+					backend.getSongs(cred, [id!]),
+					blacklistedArtistIds(ctx)
+				]);
+				const candidates = seed?.id === id ? await soundAlikeMix(index, (ids) => backend.getSongs(cred, ids), seed) : [];
+				songs = excludingBlacklistedSongs(candidates, blacklisted);
 				break;
 			}
 			// Today's daily mix by its place, 1 to 3; see `mixes.ts`.
@@ -137,7 +150,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 				break;
 			default: {
 				const limit = typeof body?.limit === 'number' ? Math.min(200, Math.max(1, body.limit)) : 50;
-				songs = await backend.getRandomSongs(cred, limit);
+				songs = await randomSongs(ctx, limit);
 			}
 		}
 		return json(more === undefined ? { songs } : { songs, more });

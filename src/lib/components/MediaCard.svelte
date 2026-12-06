@@ -1,13 +1,18 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import Cover from './Cover.svelte';
 	import Icon from './Icon.svelte';
 	import Sleeve from './Sleeve.svelte';
 	import { LAUNCH_MS, sleeveToken, sleeveTransition } from '#lib/client/sleeve-transition.svelte.ts';
 	import { ambience } from '#lib/client/ambience.svelte.ts';
 	import { warmAlbumCover } from '#lib/client/format.ts';
-	import { contextMenu, type MenuAlbum } from '#lib/client/context-menu.svelte.ts';
+	import { contextMenu, type MenuAlbum, type MenuArtist } from '#lib/client/context-menu.svelte.ts';
+	import { fetchTracks, playContainer } from '#lib/client/actions.ts';
+	import { player } from '#lib/client/player.svelte.ts';
+	import FavouriteButton from './FavouriteButton.svelte';
+	import BlacklistButton from './BlacklistButton.svelte';
 	import Busy from './Busy.svelte';
 
 	let {
@@ -20,6 +25,7 @@
 		transitionId = null,
 		onplay = null,
 		album = null,
+		artist = null,
 		detail
 	}: {
 		href: string;
@@ -35,9 +41,18 @@
 		onplay?: (() => unknown) | null;
 		/** The album the card is of, for the menu a right click opens on it. */
 		album?: MenuAlbum | null;
+		/** The artist the card is of, for its quick actions and context menu. */
+		artist?: MenuArtist | null;
 	} = $props();
 
 	let launching = $state(false);
+	let pointerInside = $state(false);
+	let focusedWithin = $state(false);
+	let quickBusy = $state<'play' | 'next' | 'queue' | null>(null);
+	let quickError = $state<string | null>(null);
+	let artistStatus = $state<'loading' | 'ready' | 'failed'>('loading');
+	let artistBlacklisted = $state<{ id: string; blacklisted: boolean } | null>(null);
+	const quickVisible = $derived(pointerInside || focusedWithin);
 
 	/*
 	 * Play resolves the album or artist to its tracks before anything sounds:
@@ -49,13 +64,76 @@
 	let pending = $state(false);
 
 	async function play() {
-		if (pending || !onplay) return;
+		if (pending) return;
+		const run = onplay ?? (album ? () => playContainer('album', album.id) : artist ? () => playContainer('artist', artist.id) : null);
+		if (!run) return;
 		pending = true;
+		quickError = null;
 		try {
-			await onplay();
+			await run();
+		} catch {
+			quickError = 'Could not play this selection';
 		} finally {
 			pending = false;
 		}
+	}
+
+	async function queueAction(action: 'next' | 'queue') {
+		if (quickBusy) return;
+		const source = artist ? 'artist' : album ? 'album' : null;
+		const id = artist?.id ?? album?.id;
+		if (!source || !id) return;
+		quickBusy = action;
+		quickError = null;
+		try {
+			const songs = await fetchTracks(source, id);
+			if (songs.length === 0) {
+				quickError = 'No tracks available';
+				return;
+			}
+			if (action === 'next') player.playNext(songs);
+			else player.addToQueue(songs);
+		} catch {
+			quickError = 'Could not load tracks';
+		} finally {
+			quickBusy = null;
+		}
+	}
+
+	$effect(() => {
+		const id = page.data.blacklisting && quickVisible && album?.artistId ? album.artistId : null;
+		artistBlacklisted = null;
+		artistStatus = 'loading';
+		if (!id) return;
+
+		const controller = new AbortController();
+		fetch(`/api/blacklist?artistId=${encodeURIComponent(id)}`, { signal: controller.signal })
+			.then(async (response) => {
+				if (!response.ok) throw new Error(`Blacklist status request failed with status ${response.status}`);
+				const result: { id: string; blacklisted: boolean } = await response.json();
+				if (result.id !== id || typeof result.blacklisted !== 'boolean') throw new Error('Invalid blacklist status response');
+				if (!controller.signal.aborted) {
+					artistBlacklisted = result;
+					artistStatus = 'ready';
+				}
+			})
+			.catch(() => {
+				if (!controller.signal.aborted) artistStatus = 'failed';
+			});
+		return () => controller.abort();
+	});
+
+	function stopCardAction(event: MouseEvent) {
+		event.preventDefault();
+		event.stopPropagation();
+	}
+
+	function preventButtonNavigation(event: MouseEvent) {
+		if (event.target instanceof Element && event.target.closest('button')) event.preventDefault();
+	}
+
+	function focusOut(event: FocusEvent) {
+		if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) focusedWithin = false;
 	}
 	/*
 	 * The sleeve tilts a few degrees toward the pointer while it is lifted, and
@@ -112,14 +190,33 @@
 	class="card"
 	class:portrait
 	class:launching
+	class:quick-card={album || artist}
 	{href}
+	data-sveltekit-preload-data={album || artist ? 'off' : undefined}
 	onclick={open}
-	onpointerenter={warm}
-	onfocusin={warm}
+	onclickcapture={preventButtonNavigation}
+	onpointerenter={() => {
+		pointerInside = true;
+		warm();
+	}}
+	onfocusin={() => {
+		focusedWithin = true;
+		warm();
+	}}
+	onfocusout={focusOut}
+	onpointerleave={() => {
+		pointerInside = false;
+		untilt();
+	}}
 	onpointerdown={warm}
 	onpointermove={tilt}
-	onpointerleave={untilt}
-	oncontextmenu={album ? (event) => contextMenu.open(event, { kind: 'album', album }) : undefined}
+	oncontextmenu={
+		artist
+			? (event) => contextMenu.open(event, { kind: 'artist', artist })
+			: album
+				? (event) => contextMenu.open(event, { kind: 'album', album })
+				: undefined
+	}
 >
 	<div class="art" bind:this={art}>
 		{#if portrait}
@@ -135,23 +232,71 @@
 				radius="var(--r-md)"
 			/>
 		{/if}
-		{#if onplay}
+		{#if onplay || album || artist}
 			<button
 				class="play"
-				class:pending
+				class:pending={pending || quickBusy === 'play'}
 				onclick={(event) => {
-					event.preventDefault();
-					event.stopPropagation();
+					stopCardAction(event);
 					void play();
 				}}
 				aria-label="Play {title}"
-				aria-busy={pending}
+				aria-busy={pending || quickBusy === 'play'}
 			>
 				<span class="glyph"><Icon name="play" size={16} /></span>
-				{#if pending}<span class="spinner"><Busy cell={3} /></span>{/if}
+				{#if pending || quickBusy === 'play'}<span class="spinner"><Busy cell={3} /></span>{/if}
 			</button>
 		{/if}
+		{#if album || artist}
+			<div class="quick-tools" role="group" aria-label="{title} quick actions">
+				<FavouriteButton
+					id={artist?.id ?? album!.id}
+					kind={artist ? 'artist' : 'album'}
+					starred={artist?.starred ?? album?.starred ?? false}
+					size={18}
+				/>
+				{#if page.data.blacklisting}
+					{#if artist}
+						<BlacklistButton id={artist.id} kind="artist" blacklisted={artist.blacklisted} compact />
+					{:else if album?.artistId}
+						{#if artistBlacklisted?.id === album.artistId && artistStatus === 'ready'}
+							<BlacklistButton id={album.artistId} kind="artist" blacklisted={artistBlacklisted.blacklisted} compact />
+						{:else}
+							<button
+								class="quick-icon"
+								type="button"
+								disabled
+								aria-label={artistStatus === 'failed' ? 'Could not read blacklist status' : 'Checking blacklist status'}
+								aria-busy={artistStatus === 'loading'}
+								title={artistStatus === 'failed' ? 'Could not read blacklist status' : 'Checking blacklist status'}
+							><Icon name="ban" size={16} /></button>
+						{/if}
+					{/if}
+				{/if}
+			</div>
+			<div class="queue-tools" role="group" aria-label="{title} playback actions">
+				<button
+					class="quick-icon"
+					type="button"
+					disabled={quickBusy !== null}
+					aria-label="Play {title} next"
+					title="Play next"
+					aria-busy={quickBusy === 'next'}
+					onclick={() => void queueAction('next')}
+				><Icon name="skip" size={16} /></button>
+				<button
+					class="quick-icon"
+					type="button"
+					disabled={quickBusy !== null}
+					aria-label="Add {title} to the queue"
+					title="Add to queue"
+					aria-busy={quickBusy === 'queue'}
+					onclick={() => void queueAction('queue')}
+				><Icon name="queue" size={16} /></button>
+			</div>
+		{/if}
 	</div>
+	{#if quickError}<span class="quick-error" role="status">{quickError}</span>{/if}
 	<div class="text">
 		<span class="title hh-clamp-2">{title}</span>
 		{#if subtitle}
@@ -172,6 +317,7 @@
 	/* The record slides out past the card's box, so hovering raises the whole
 	   card above its neighbours, or the next one clips the disc. Stacking only. */
 	.card:hover,
+	.card:focus-within,
 	.card.launching {
 		position: relative;
 		z-index: 3;
@@ -292,14 +438,15 @@
 	}
 
 	.play {
+		pointer-events: none;
 		position: absolute;
-		left: 0.55rem;
-		bottom: 0.55rem;
+		left: 0.75rem;
+		bottom: 0.75rem;
 		z-index: 2;
 		display: grid;
 		place-items: center;
-		width: 2.25rem;
-		height: 2.25rem;
+		width: 2.5rem;
+		height: 2.5rem;
 		border-radius: 50%;
 		background: var(--text-strong);
 		color: var(--bg-base);
@@ -309,25 +456,100 @@
 		transition:
 			opacity var(--dur-hover) var(--ease-out),
 			transform var(--dur-state) var(--ease-spring);
-		padding-left: 2px;
+		padding: 0.35rem;
 	}
 
 	/*
-	 * The quick-play button shows for the keyboard and while it is busy, and
-	 * not under the pointer: the cover's light and lift are the hover, and a
-	 * click on the card opens the album, whose own Play is one press away.
-	 * Hidden, it takes no clicks, so that corner of the cover opens the album
-	 * too.
+	 * Quick actions stay out of the way until a card is hovered or focused.
 	 */
 	.play {
-		pointer-events: none;
+		pointer-events: auto;
 	}
 
+	.card:hover .play,
+	.card:focus-within .play,
 	.play:focus-visible,
 	.play.pending {
 		opacity: 1;
 		transform: translateY(0);
 		pointer-events: auto;
+	}
+
+	.quick-tools,
+	.queue-tools {
+		position: absolute;
+		z-index: 4;
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		opacity: 0;
+		pointer-events: none;
+		transform: translateY(-0.2rem);
+		transition:
+			opacity var(--dur-hover) var(--ease-out),
+			transform var(--dur-state) var(--ease-out);
+	}
+
+	.quick-tools {
+		top: 0.45rem;
+		right: 0.45rem;
+	}
+
+	.queue-tools {
+		right: 0.75rem;
+		bottom: 0.75rem;
+		transform: translateY(0.2rem);
+	}
+
+	.card:hover .quick-tools,
+	.card:focus-within .quick-tools,
+	.card:hover .queue-tools,
+	.card:focus-within .queue-tools {
+		opacity: 1;
+		pointer-events: auto;
+		transform: translateY(0);
+	}
+
+	.quick-tools :global(.fav),
+	.quick-tools :global(.blacklist),
+	.quick-icon {
+		display: grid;
+		place-items: center;
+		width: 2rem;
+		height: 2rem;
+		padding: 0.35rem;
+		border-radius: 50%;
+		background: color-mix(in srgb, var(--bg-base) 82%, transparent);
+		color: var(--text-strong);
+		box-shadow: var(--shadow-mid);
+		backdrop-filter: blur(0.5rem);
+	}
+
+	.quick-tools :global(.blacklist.active) {
+		color: var(--danger);
+	}
+
+	.quick-icon:hover,
+	.quick-icon:focus-visible {
+		color: var(--glow-color);
+	}
+
+	.quick-icon:disabled {
+		cursor: wait;
+		opacity: 0.75;
+	}
+
+	.quick-error {
+		position: absolute;
+		z-index: 5;
+		right: 0.45rem;
+		bottom: 0.45rem;
+		max-width: calc(100% - 3.5rem);
+		padding: 0.25rem 0.4rem;
+		border-radius: var(--r-sm);
+		background: var(--bg-raised);
+		color: var(--danger);
+		font-size: 0.6875rem;
 	}
 
 	.glyph,
@@ -350,7 +572,6 @@
 	.spinner {
 		display: grid;
 		place-items: center;
-		margin-left: -2px;
 		opacity: 0;
 		animation: pending-show 0s 150ms forwards;
 	}
@@ -404,10 +625,17 @@
 			font-size: 0.75rem;
 		}
 
-		/* No hover on a phone, and at this size the button covered a third of the
-		   sleeve. Tapping the card opens the album. */
-		.play {
-			display: none;
+		.quick-card .play {
+			opacity: 1;
+			transform: none;
+			pointer-events: auto;
+		}
+
+		.quick-card:not(:hover):not(:focus-within) .quick-tools,
+		.quick-card:not(:hover):not(:focus-within) .queue-tools {
+			opacity: 1;
+			pointer-events: auto;
+			transform: none;
 		}
 	}
 
@@ -435,10 +663,8 @@
 	}
 
 	:global([data-theme='terminal']) .play {
-		border-radius: var(--r-sm);
 		background: var(--accent);
 		color: var(--accent-contrast);
-		padding-left: 0;
 		transform: none;
 	}
 

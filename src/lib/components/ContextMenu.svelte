@@ -1,8 +1,8 @@
 <script lang="ts">
 	/**
-	 * The menu a right click opens on a song or an album: what the row's and
-	 * the album page's buttons do, in one list at the pointer. Mounted once in
-	 * the root layout; see `context-menu.svelte.ts`.
+	 * The menu a right click opens on a song, album or artist: what the row's
+	 * and page actions do, in one list at the pointer. Mounted once in the root
+	 * layout; see `context-menu.svelte.ts`.
 	 *
 	 * It is a `menu` for a screen reader and the keyboard: the arrow keys, Home
 	 * and End move through it, Escape leaves it and returns the focus to what
@@ -15,6 +15,7 @@
 	import { fetchTracks, playContainer, playInstantMix, queueContainer } from '#lib/client/actions.ts';
 	import { contextMenu } from '#lib/client/context-menu.svelte.ts';
 	import { isStarred, setStarred } from '#lib/client/favourites.svelte.ts';
+	import { isBlacklisted, setBlacklisted, type BlacklistKind } from '#lib/client/blacklist.svelte.ts';
 	import { ratingOf, setRating } from '#lib/client/ratings.svelte.ts';
 	import { player } from '#lib/client/player.svelte.ts';
 	import { addSongsToPlaylist } from '#lib/client/playlists.svelte.ts';
@@ -33,6 +34,8 @@
 				icon: IconName;
 				run: () => unknown;
 				danger?: boolean;
+				disabled?: boolean;
+				busy?: boolean;
 				/** Stays open and reports in its own line; see `mix`. */
 				stays?: boolean;
 		  };
@@ -46,9 +49,15 @@
 	 * happened for four seconds, and the menu closes on a mix that started.
 	 */
 	let mix = $state<'idle' | 'busy' | 'empty' | 'failed'>('idle');
+	let favouriteState = $state<'idle' | 'busy' | 'failed'>('idle');
+	let blacklistState = $state<'idle' | 'busy' | 'failed'>('idle');
+	let artistBlacklist = $state<{ id: string; blacklisted: boolean } | null>(null);
+	let artistBlacklistStatus = $state<'idle' | 'loading' | 'ready' | 'failed'>('idle');
 	/** Which of the two mixes `mix` reports on: the music server's, or "Sounds like this" (#323). */
 	let mixing = $state<'mix' | 'sound'>('mix');
 	let mixTimer: ReturnType<typeof setTimeout> | undefined;
+	let favouriteTimer: ReturnType<typeof setTimeout> | undefined;
+	let blacklistTimer: ReturnType<typeof setTimeout> | undefined;
 	const labelOf = (which: 'mix' | 'sound') =>
 		mixing !== which || mix === 'idle'
 			? which === 'sound'
@@ -87,8 +96,79 @@
 	$effect.pre(() => {
 		void subject;
 		clearTimeout(mixTimer);
+		clearTimeout(favouriteTimer);
+		clearTimeout(blacklistTimer);
 		mix = 'idle';
+		favouriteState = 'idle';
+		blacklistState = 'idle';
 	});
+
+	$effect(() => {
+		const id = subject?.kind === 'album' && page.data.blacklisting ? subject.album.artistId : null;
+		artistBlacklist = null;
+		artistBlacklistStatus = id ? 'loading' : 'idle';
+		if (!id) return;
+
+		const controller = new AbortController();
+		fetch(`/api/blacklist?artistId=${encodeURIComponent(id)}`, { signal: controller.signal })
+			.then(async (response) => {
+				if (!response.ok) throw new Error(`Blacklist status request failed with status ${response.status}`);
+				const result: { id: string; blacklisted: boolean } = await response.json();
+				if (result.id !== id || typeof result.blacklisted !== 'boolean') throw new Error('Invalid blacklist status response');
+				if (contextMenu.subject?.kind === 'album' && contextMenu.subject.album.artistId === id) {
+					artistBlacklist = result;
+					artistBlacklistStatus = 'ready';
+				}
+			})
+			.catch(() => {
+				if (!controller.signal.aborted) artistBlacklistStatus = 'failed';
+			});
+		return () => controller.abort();
+	});
+
+	async function changeBlacklist(kind: BlacklistKind, id: string, active: boolean) {
+		const openedOn = subject;
+		clearTimeout(blacklistTimer);
+		blacklistState = 'busy';
+		try {
+			await setBlacklisted(kind, id, !active, active);
+			if (contextMenu.subject !== openedOn) return;
+			blacklistState = 'idle';
+			contextMenu.close();
+		} catch {
+			if (contextMenu.subject !== openedOn) return;
+			blacklistState = 'failed';
+			blacklistTimer = setTimeout(() => (blacklistState = 'idle'), 4000);
+		}
+	}
+
+	async function changeFavourite(kind: 'song' | 'album' | 'artist', id: string, active: boolean) {
+		if (favouriteState === 'busy') return;
+		const openedOn = subject;
+		clearTimeout(favouriteTimer);
+		favouriteState = 'busy';
+		const saved = await setStarred(kind, id, !active);
+		if (contextMenu.subject !== openedOn) return;
+		if (saved) {
+			favouriteState = 'idle';
+			contextMenu.close();
+			return;
+		}
+		favouriteState = 'failed';
+		favouriteTimer = setTimeout(() => (favouriteState = 'idle'), 4000);
+	}
+
+	function favouriteActionLabel(active: boolean): string {
+		if (favouriteState === 'busy') return 'Updating favourite…';
+		if (favouriteState === 'failed') return 'Could not update favourite';
+		return active ? 'Remove from favourites' : 'Add to favourites';
+	}
+
+	function blacklistActionLabel(kind: BlacklistKind, active: boolean): string {
+		if (blacklistState === 'busy') return 'Updating blacklist…';
+		if (blacklistState === 'failed') return 'Could not update blacklist';
+		return active ? `Remove ${kind} from blacklist` : `Blacklist ${kind}`;
+	}
 
 	/*
 	 * Sound analysis of one album (issue #330): asked of the server when the
@@ -141,8 +221,12 @@
 	}
 
 	/** An album's tracks, then something done with them. The menu has closed by then. */
-	async function withTracks(id: string, then: (songs: Awaited<ReturnType<typeof fetchTracks>>) => unknown) {
-		const songs = await fetchTracks('album', id);
+	async function withTracks(
+		source: 'album' | 'artist',
+		id: string,
+		then: (songs: Awaited<ReturnType<typeof fetchTracks>>) => unknown
+	) {
+		const songs = await fetchTracks(source, id);
 		if (songs.length > 0) await then(songs);
 	}
 
@@ -167,6 +251,7 @@
 			const { song, play, remove } = subject;
 			const playing = player.current?.id === song.id && player.running;
 			const starred = isStarred('song', song.id, song.starred);
+			const blacklisted = isBlacklisted('song', song.id, song.blacklisted);
 			list.push(
 				{ kind: 'action', label: playing ? 'Pause' : 'Play', icon: playing ? 'pause' : 'play', run: play },
 				{ kind: 'action', label: 'Play next', icon: 'skip', run: () => player.playNext([song]) },
@@ -179,10 +264,26 @@
 					{ kind: 'action', label: 'Add to playlist…', icon: 'plus', run: () => addSongsToPlaylist([song], song.title) },
 					{
 						kind: 'action',
-						label: starred ? 'Remove from favourites' : 'Add to favourites',
+						label: favouriteActionLabel(starred),
 						icon: starred ? 'heart-filled' : 'heart',
-						run: () => setStarred('song', song.id, !starred)
+						stays: true,
+						busy: favouriteState === 'busy',
+						disabled: favouriteState === 'busy',
+						run: () => changeFavourite('song', song.id, starred)
 					},
+					...(page.data.blacklisting
+						? [
+								{
+									kind: 'action' as const,
+									label: blacklistActionLabel('song', blacklisted),
+									icon: 'ban' as IconName,
+									stays: true,
+									busy: blacklistState === 'busy',
+									disabled: blacklistState === 'busy',
+									run: () => changeBlacklist('song', song.id, blacklisted)
+								}
+							]
+						: []),
 					{ kind: 'action', label: mixLabel, icon: 'radio', run: () => startMix('song', song.id), stays: true }
 				);
 				// Where sound analysis has measured it (#323).
@@ -203,30 +304,92 @@
 			return list;
 		}
 
+		if (subject.kind === 'artist') {
+			const { artist } = subject;
+			const starred = isStarred('artist', artist.id, artist.starred);
+			const blacklisted = isBlacklisted('artist', artist.id, artist.blacklisted === true);
+			list.push(
+				{ kind: 'action', label: 'Play', icon: 'play', run: () => playContainer('artist', artist.id) },
+				{ kind: 'action', label: 'Play next', icon: 'skip', run: () => withTracks('artist', artist.id, (songs) => player.playNext(songs)) },
+				{ kind: 'action', label: 'Add to queue', icon: 'queue', run: () => queueContainer('artist', artist.id) },
+				{ kind: 'rule' },
+				{
+					kind: 'action',
+					label: favouriteActionLabel(starred),
+					icon: starred ? 'heart-filled' : 'heart',
+					stays: true,
+					busy: favouriteState === 'busy',
+					disabled: favouriteState === 'busy',
+					run: () => changeFavourite('artist', artist.id, starred)
+				}
+			);
+			if (page.data.blacklisting) {
+				list.push({
+					kind: 'action',
+					label: blacklistActionLabel('artist', blacklisted),
+					icon: 'ban',
+					stays: true,
+					busy: blacklistState === 'busy',
+					disabled: blacklistState === 'busy',
+					run: () => changeBlacklist('artist', artist.id, blacklisted)
+				});
+			}
+			if (`/artists/${artist.id}` !== here) {
+				list.push({ kind: 'rule' }, { kind: 'link', label: 'Go to artist', icon: 'artist', href: `/artists/${artist.id}` });
+			}
+			return list;
+		}
+
 		const { album } = subject;
 		const starred = album.starred === undefined ? null : isStarred('album', album.id, album.starred);
+		const artistId = album.artistId;
+		const artistStatus = artistBlacklist;
+		const artistBlacklistKnown = artistId != null && artistBlacklistStatus === 'ready';
+		const artistBlacklisted =
+			artistId != null &&
+			isBlacklisted('artist', artistId, artistStatus && artistStatus.id === artistId ? artistStatus.blacklisted : false);
 		list.push(
 			{ kind: 'action', label: 'Play', icon: 'play', run: () => playContainer('album', album.id) },
-			{ kind: 'action', label: 'Shuffle', icon: 'shuffle', run: () => withTracks(album.id, (songs) => player.playShuffled(songs)) },
-			{ kind: 'action', label: 'Play next', icon: 'skip', run: () => withTracks(album.id, (songs) => player.playNext(songs)) },
+			{ kind: 'action', label: 'Shuffle', icon: 'shuffle', run: () => withTracks('album', album.id, (songs) => player.playShuffled(songs)) },
+			{ kind: 'action', label: 'Play next', icon: 'skip', run: () => withTracks('album', album.id, (songs) => player.playNext(songs)) },
 			{ kind: 'action', label: 'Add to queue', icon: 'queue', run: () => queueContainer('album', album.id) },
 			{ kind: 'rule' },
 			{
 				kind: 'action',
 				label: 'Add to playlist…',
 				icon: 'plus',
-				run: () => withTracks(album.id, (songs) => addSongsToPlaylist(songs, album.name))
+				run: () => withTracks('album', album.id, (songs) => addSongsToPlaylist(songs, album.name))
 			},
 			...(starred === null
 				? []
 				: [
 						{
 							kind: 'action' as const,
-							label: starred ? 'Remove from favourites' : 'Add to favourites',
+							label: favouriteActionLabel(starred),
 							icon: (starred ? 'heart-filled' : 'heart') as IconName,
-							run: () => setStarred('album', album.id, !starred)
+							stays: true,
+							busy: favouriteState === 'busy',
+							disabled: favouriteState === 'busy',
+							run: () => changeFavourite('album', album.id, starred)
 						}
 					]),
+			...(page.data.blacklisting && album.artistId
+				? [
+						{
+							kind: 'action' as const,
+							label: artistBlacklistKnown
+								? blacklistActionLabel('artist', artistBlacklisted)
+								: artistBlacklistStatus === 'failed'
+									? 'Could not read blacklist status'
+									: 'Checking artist blacklist…',
+							icon: 'ban' as IconName,
+							stays: true,
+							disabled: !artistBlacklistKnown || blacklistState !== 'idle',
+							busy: blacklistState === 'busy' || artistBlacklistStatus === 'loading',
+							run: () => artistBlacklistKnown && changeBlacklist('artist', artistId!, artistBlacklisted)
+						}
+					]
+				: []),
 			{ kind: 'action', label: mixLabel, icon: 'radio', run: () => startMix('album', album.id), stays: true }
 		);
 		if (analysisItem) list.push(analysisItem);
@@ -252,9 +415,11 @@
 			? { kind: 'Selection', name: `${selection.count} ${selection.count === 1 ? 'song' : 'songs'}`, by: null }
 			: subject?.kind === 'song'
 				? { kind: 'Song', name: subject.song.title, by: subject.song.artist }
-				: subject
-					? { kind: 'Album', name: subject.album.name, by: subject.album.artist }
-					: null
+				: subject?.kind === 'artist'
+					? { kind: 'Artist', name: subject.artist.name, by: null }
+					: subject
+						? { kind: 'Album', name: subject.album.name, by: subject.album.artist }
+						: null
 	);
 
 	/**
@@ -272,6 +437,7 @@
 	);
 
 	function choose(item: Extract<Item, { kind: 'action' }>) {
+		if (item.disabled) return;
 		// Closed first: an action that opens a dialog moves the focus there, and
 		// the menu's own return of it would take it back.
 		if (!item.stays) contextMenu.close();
@@ -478,7 +644,8 @@
 					role="menuitem"
 					tabindex="-1"
 					type="button"
-					aria-busy={item.stays ? mix === 'busy' : undefined}
+					disabled={item.disabled}
+					aria-busy={item.busy || (item.stays && mix === 'busy') ? 'true' : undefined}
 					style:--i={index}
 					onclick={() => choose(item)}
 				>

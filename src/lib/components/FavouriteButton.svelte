@@ -27,12 +27,17 @@
 	// this one instance a new `id` at each track change.
 	const active = $derived(isStarred(kind, id, starred));
 	const name = $derived(active ? 'Remove from favourites' : 'Add to favourites');
+	let failed = $state(false);
+
+	async function change(liked: boolean) {
+		failed = !(await setStarred(kind, id, liked));
+	}
 </script>
 
 <!-- Svelte Bits' PulseHeart: the heart contracts to a dot and pulses back in its new state. -->
 <PulseHeart
 	liked={active}
-	onChange={(liked) => void setStarred(kind, id, liked)}
+	onChange={(liked) => void change(liked)}
 	disabled={isPending(kind, id)}
 	showCount={false}
 	// PulseHeart's heart fills its box where the icon set's leaves a margin;
@@ -45,12 +50,13 @@
 	pillColor="transparent"
 	textColor="currentColor"
 	label={name}
-	title={name}
+	title={failed ? 'Could not update favourite. Try again.' : name}
 	contained
 	className={`fav${labelled ? ' labelled' : ''}${active ? ' active' : ''}`}
 >
 	{#if labelled}<span class="label" aria-hidden="true">{active ? 'favourited' : 'favourite'}</span>{/if}
 </PulseHeart>
+{#if failed}<span class="hh-visually-hidden" role="alert">Could not update favourite. Try again.</span>{/if}
 
 <style>
 	/* The heart's colours, its press and its swell are PulseHeart's own. */

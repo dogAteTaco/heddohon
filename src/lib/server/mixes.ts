@@ -23,6 +23,7 @@ import { UpstreamError } from './backends';
 import { artistDetail } from './details';
 import { store } from './db';
 import { log, reason } from './log';
+import { blacklistedArtistIds, excludingBlacklistedSongs, randomSongs } from './blacklist';
 
 /** Mixes a day. */
 export const MAX_MIXES = 3;
@@ -164,7 +165,8 @@ async function tolerant<T>(call: Promise<T[]>, what: string): Promise<T[]> {
 
 async function makeMixes(ctx: LibraryContext, now: number): Promise<DailyMix[] | null> {
 	const { backend, credential, accountId } = ctx;
-	const seeds = await seedArtists(accountId, now - SEED_WINDOW_MS);
+	const blacklisted = await blacklistedArtistIds(ctx);
+	const seeds = (await seedArtists(accountId, now - SEED_WINDOW_MS)).filter((seed) => !blacklisted.has(seed.id));
 	// Nothing played yet: nothing is kept, so the first plays of the day make
 	// mixes at the next visit and not the day after.
 	if (seeds.length === 0) return null;
@@ -182,7 +184,7 @@ async function makeMixes(ctx: LibraryContext, now: number): Promise<DailyMix[] |
 
 	const mixes: DailyMix[] = [];
 	for (const group of groups) {
-		const [alike, own] = await Promise.all([
+		const [alikeRaw, ownRaw] = await Promise.all([
 			Promise.all(group.map((seed) => tolerant(backend.getInstantMix(credential, 'artist', seed.id, ALIKE), 'alike'))),
 			Promise.all(
 				group.map(async (seed) => {
@@ -197,18 +199,25 @@ async function makeMixes(ctx: LibraryContext, now: number): Promise<DailyMix[] |
 				})
 			)
 		]);
+		const alike = alikeRaw.map((songs) => excludingBlacklistedSongs(songs, blacklisted));
+		const own = ownRaw.map((songs) => excludingBlacklistedSongs(songs, blacklisted));
 		let pool = interleave(alike);
 		if (pool.length === 0 && backend.kind === 'subsonic') {
 			// Navidrome without an agent: the seed's genre, which on Subsonic is its id.
 			const genre = own.flat().find((song) => song.genre)?.genre;
-			if (genre) pool = await tolerant(backend.getGenreSongs(credential, genre, ALIKE * 2), 'genre');
+			if (genre) {
+				pool = excludingBlacklistedSongs(
+					await tolerant(backend.getGenreSongs(credential, genre, ALIKE * 2), 'genre'),
+					blacklisted
+				);
+			}
 		}
 		if (pool.length === 0) {
 			// Nothing alike and no genre to go by. Jellyfin 12.1.0 answered the
 			// instant mix of both of the test rig's artists with nothing, and its
 			// genres are asked for by an id the history does not hold. The mix is
 			// then the seeds' own songs and the library at random.
-			pool = await tolerant(backend.getRandomSongs(credential, ALIKE), 'random');
+			pool = await tolerant(randomSongs(ctx, ALIKE), 'random');
 		}
 		const seedIds = new Set(group.map((seed) => seed.id));
 		const fresh = (song: Song) => !used.has(song.id);

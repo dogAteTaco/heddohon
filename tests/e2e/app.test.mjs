@@ -3942,6 +3942,30 @@ describe('instant mix', () => {
 		}
 	});
 
+	test('instant mixes exclude blacklisted tracks and artists', async () => {
+		subsonic.state.mixSize = 8;
+		try {
+			await asFreshAccount('instantmixblacklist', async (client) => {
+				const blacklist = (id, kind) =>
+					client.json('/api/blacklist', 'POST', { id, kind, blacklisted: true });
+
+				assert.equal((await blacklist('s4a', 'song')).status, 200);
+				assert.equal((await blacklist('ar5', 'artist')).status, 200);
+
+				const result = await mix(client, 'song', 's3a');
+				assert.equal(result.status, 200, explain('instant mix failed'));
+				assert.ok(
+					result.songs.every((song) => song.id !== 's4a' && song.artistId !== 'ar5'),
+					'a blacklisted track or artist remained in the instant mix'
+				);
+			});
+		} finally {
+			subsonic.state.mixSize = 0;
+			subsonic.state.blacklisted.clear();
+			subsonic.state.blacklistCalls.length = 0;
+		}
+	});
+
 	test('the kind of seed and its id are required', async () => {
 		assert.equal((await mix(user, 'playlist', 'al3')).status, 400);
 		assert.equal((await mix(user, 'album', undefined)).status, 400);
@@ -7597,6 +7621,48 @@ describe('daily mixes', () => {
 			});
 		} finally {
 			subsonic.state.mixSize = 0;
+		}
+	});
+
+	test('exclude blacklisted artists and tracks from random picks and regenerated daily mixes', async () => {
+		subsonic.state.mixSize = 20;
+		try {
+			await asFreshAccount('mixblacklist', async (client) => {
+				for (const id of ['s5a', 's5a', 's5b', 's9a', 's9a', 's12a']) await play(client, id);
+				const blacklist = (id, kind) =>
+					client.json('/api/blacklist', 'POST', { id, kind, blacklisted: true });
+
+				assert.equal((await blacklist('ar5', 'artist')).status, 200);
+				const first = await mix(client, 1);
+				assert.equal(first.status, 200, explain('the first mix was not made'));
+				assert.ok(first.songs.every((song) => song.artistId !== 'ar5'), 'a blacklisted seed artist was included');
+
+				const blocked = first.songs.find((song) => song.artistId && song.artistId !== 'ar5');
+				assert.ok(blocked, 'the first mix had no song to blacklist');
+				assert.equal((await blacklist(blocked.id, 'song')).status, 200);
+				assert.equal((await blacklist(blocked.artistId, 'artist')).status, 200);
+				const regenerated = await mix(client, 1);
+				assert.equal(regenerated.status, 200, explain('the mix was not regenerated after a blacklist change'));
+				assert.ok(
+					regenerated.songs.every((song) => song.id !== blocked.id && song.artistId !== blocked.artistId),
+					'a blacklisted track or its artist remained in the regenerated mix'
+				);
+
+				assert.equal((await blacklist('s1a', 'song')).status, 200);
+				assert.equal((await blacklist('ar2', 'artist')).status, 200);
+				const random = await client.json('/api/tracks', 'POST', { source: 'random', limit: 12 });
+				assert.equal(random.status, 200);
+				const randomSongs = (await random.json()).songs;
+				assert.ok(randomSongs.every((song) => song.id !== 's1a' && song.artistId !== 'ar2'), randomSongs.map((song) => song.id).join());
+
+				const home = await client.page('/');
+				assert.equal(home.response.status, 200);
+				assert.doesNotMatch(home.html, /Song 1a|Song 2a/, 'Discover showed a blacklisted random song or artist');
+			});
+		} finally {
+			subsonic.state.mixSize = 0;
+			subsonic.state.blacklisted.clear();
+			subsonic.state.blacklistCalls.length = 0;
 		}
 	});
 

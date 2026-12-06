@@ -34,6 +34,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		// After the write, so the next read of favourites includes it. Album and
 		// artist details carry the same state for the item and its songs.
 		forgetListings(session.account.id, 'starred');
+		if (body.kind === 'artist') forgetListings(session.account.id, 'artists');
 		forgetDetails(session.account.id);
 		return json({ id: body.id, starred: body.starred });
 	} catch (err) {

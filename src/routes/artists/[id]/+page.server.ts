@@ -2,6 +2,7 @@ import type { PageServerLoad } from './$types';
 import { library, libraryContext } from '#lib/server/library.ts';
 import { log, reason } from '#lib/server/log.ts';
 import { appearsOn, artistDetail } from '#lib/server/details.ts';
+import { remembered } from '#lib/server/listings.ts';
 import { externalLinks, similarArtists } from '#lib/server/suggestions.ts';
 
 /**
@@ -13,7 +14,23 @@ const SUGGESTION_COUNT = 8;
 
 export const load: PageServerLoad = async (event) => {
 	const ctx = libraryContext(event.locals);
-	const artist = await library(event, () => artistDetail(ctx, event.params.id));
+	const [detail, [artists, starred]] = await Promise.all([
+		library(event, () => artistDetail(ctx, event.params.id)),
+		library(event, () =>
+			Promise.all([
+				remembered({ accountId: ctx.accountId, credential: ctx.credential }, 'artists', () => ctx.backend.getArtists(ctx.credential)),
+				remembered({ accountId: ctx.accountId, credential: ctx.credential }, 'starred', () => ctx.backend.getStarred(ctx.credential))
+			])
+		)
+	]);
+	const listedArtist = artists.find((item) => item.id === detail.id);
+	const starredArtist = starred.artists.find((item) => item.id === detail.id);
+	const artist = {
+		...detail,
+		starred: starredArtist !== undefined,
+		starredAt: starredArtist?.starredAt ?? null,
+		blacklisted: listedArtist?.blacklisted ?? detail.blacklisted
+	};
 
 	return {
 		artist,

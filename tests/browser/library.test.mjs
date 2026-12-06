@@ -131,6 +131,45 @@ describe('star ratings', () => {
 	});
 });
 
+describe('blacklists', () => {
+	test('a track and an artist can be blacklisted and unblacklisted with their respective ids', async () => {
+		const { page, problems } = await watchedPage();
+		subsonic.state.blacklisted.add('s5a');
+		subsonic.state.blacklisted.add('ar6');
+		try {
+			await page.goto(app.url + '/albums/al5', { waitUntil: 'networkidle' });
+			const track = page.locator('.track', { hasText: 'Song 5a' });
+			const trackBlacklist = track.getByRole('button', { name: 'Remove song from blacklist' });
+			assert.equal(await trackBlacklist.getAttribute('aria-pressed'), 'true');
+			let saved = page.waitForResponse((response) => response.url().endsWith('/api/blacklist'));
+			await trackBlacklist.click();
+			await saved;
+			assert.equal(await track.getByRole('button', { name: 'Blacklist song' }).getAttribute('aria-pressed'), 'false');
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), { method: 'unblacklist', id: 's5a', artistId: null });
+
+			saved = page.waitForResponse((response) => response.url().endsWith('/api/blacklist'));
+			await track.getByRole('button', { name: 'Blacklist song' }).click();
+			await saved;
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), { method: 'blacklist', id: 's5a', artistId: null });
+			assert.equal(subsonic.state.blacklisted.has('s5a'), true);
+
+			await page.goto(app.url + '/artists/ar6', { waitUntil: 'networkidle' });
+			const artistBlacklist = page.getByRole('button', { name: 'Remove artist from blacklist' });
+			assert.equal(await artistBlacklist.getAttribute('aria-pressed'), 'true');
+			saved = page.waitForResponse((response) => response.url().endsWith('/api/blacklist'));
+			await artistBlacklist.click();
+			await saved;
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), { method: 'unblacklist', id: null, artistId: 'ar6' });
+			assert.equal(subsonic.state.blacklisted.has('ar6'), false);
+		} finally {
+			subsonic.state.blacklisted.clear();
+			subsonic.state.blacklistCalls.length = 0;
+			await page.close();
+		}
+		assert.deepEqual(problems, []);
+	});
+});
+
 describe('Jellyfin favourites changed elsewhere', () => {
 	/*
 	 * A heart pressed in a tab was shown as pressed until the tab was reloaded,

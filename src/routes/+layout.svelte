@@ -13,6 +13,7 @@
 	import { processing } from '#lib/client/processing.svelte.ts';
 	import { remote } from '#lib/client/remote.svelte.ts';
 	import { settleStarred } from '#lib/client/favourites.svelte.ts';
+	import { settleBlacklisted } from '#lib/client/blacklist.svelte.ts';
 	import { together } from '#lib/client/together.svelte.ts';
 	import { followCanvas, tintFrom } from '#lib/client/artwork.ts';
 	import { ambience } from '#lib/client/ambience.svelte.ts';
@@ -707,7 +708,10 @@
 	// sheet goes down by itself.
 	afterNavigate(({ type, shallow }) => {
 		if (shallow && type === 'goto') return;
-		if (type !== 'enter') settleStarred();
+		if (type !== 'enter') {
+			settleStarred();
+			settleBlacklisted();
+		}
 	});
 
 	/*

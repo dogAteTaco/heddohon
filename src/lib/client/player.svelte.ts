@@ -814,6 +814,11 @@ class Player {
 		for (const song of this.queue) if (song.id === id) song.starred = starred;
 	}
 
+	/** Sets the blacklist state of every queued copy of a song. */
+	markBlacklisted(id: string, blacklisted: boolean) {
+		for (const song of this.queue) song.blacklisted = song.id === id ? blacklisted : song.blacklisted;
+	}
+
 	clearQueue() {
 		this.stop();
 		this.queue = [];

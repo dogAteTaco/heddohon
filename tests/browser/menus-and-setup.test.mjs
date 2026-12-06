@@ -66,7 +66,15 @@ describe('the menu on a right click', () => {
 			await row.locator('.title').click({ button: 'right' });
 			assert.equal(await menu(page).getAttribute('aria-label'), 'Song: Song 17d');
 			const offered = await names(page);
-			assert.deepEqual(offered.slice(0, 6), ['Play', 'Play next', 'Add to queue', 'Add to playlist…', 'Add to favourites', 'Start instant mix']);
+			assert.deepEqual(offered.slice(0, 7), [
+				'Play',
+				'Play next',
+				'Add to queue',
+				'Add to playlist…',
+				'Add to favourites',
+				'Blacklist song',
+				'Start instant mix'
+			]);
 			// On the album's own page there is nowhere for "Go to album" to go.
 			assert.ok(offered.includes('Go to artist') && !offered.includes('Go to album'), offered.join(', '));
 			assert.equal(await row.getAttribute('data-menu-open'), '', 'the row is not marked while its menu is open');
@@ -95,6 +103,122 @@ describe('the menu on a right click', () => {
 			subsonic.state.albumSongs = 2;
 			subsonic.state.audio = null;
 			subsonic.state.starred.clear();
+			await page.close();
+		}
+		assert.deepEqual(problems, []);
+	});
+
+	test('a song menu blacklists the track, and an album cover menu blacklists its artist', async () => {
+		subsonic.state.blacklisted.clear();
+		subsonic.state.blacklistCalls.length = 0;
+		const { page, problems } = await watchedPage();
+		try {
+			await page.goto(app.url + '/albums/al17', { waitUntil: 'networkidle' });
+			const track = page.locator('.track', { hasText: 'Song 17a' });
+			await track.locator('.title').click({ button: 'right' });
+			await item(page, 'Blacklist song').click();
+			await page.waitForFunction(() => document.querySelector('[role="menu"]') === null);
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), { method: 'blacklist', id: 's17a', artistId: null });
+
+			await track.locator('.title').click({ button: 'right' });
+			await item(page, 'Remove song from blacklist').click();
+			await page.waitForFunction(() => document.querySelector('[role="menu"]') === null);
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), { method: 'unblacklist', id: 's17a', artistId: null });
+
+			await page.goto(app.url + '/artists/ar17', { waitUntil: 'networkidle' });
+			const albumCover = page.locator('a[href="/albums/al17"]').first();
+			await albumCover.click({ button: 'right' });
+			await item(page, 'Blacklist artist').waitFor();
+			await item(page, 'Blacklist artist').click();
+			await page.waitForFunction(() => document.querySelector('[role="menu"]') === null);
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), { method: 'blacklist', id: null, artistId: 'ar17' });
+
+			await albumCover.click({ button: 'right' });
+			await item(page, 'Remove artist from blacklist').waitFor();
+			await item(page, 'Remove artist from blacklist').click();
+			await page.waitForFunction(() => document.querySelector('[role="menu"]') === null);
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), { method: 'unblacklist', id: null, artistId: 'ar17' });
+		} finally {
+			subsonic.state.blacklisted.clear();
+			subsonic.state.blacklistCalls.length = 0;
+			await page.close();
+		}
+		assert.deepEqual(problems, []);
+	});
+
+	test('artist cards have quick controls and a context menu for favourites and blacklist', async () => {
+		subsonic.state.blacklisted.clear();
+		subsonic.state.blacklistCalls.length = 0;
+		subsonic.state.starred.delete('ar0');
+		const { page, problems } = await watchedPage();
+		try {
+			await page.goto(app.url + '/artists', { waitUntil: 'networkidle' });
+			const card = page.locator('a.card[href="/artists/ar0"]').first();
+			assert.equal(await card.getAttribute('data-sveltekit-preload-data'), 'off');
+			await card.hover();
+			await card.getByRole('button', { name: 'Add to favourites', exact: true }).waitFor();
+			await card.getByRole('button', { name: 'Blacklist artist', exact: true }).waitFor();
+			await card.getByRole('button', { name: 'Play Artist 0000 next', exact: true }).waitFor();
+			await card.getByRole('button', { name: 'Add Artist 0000 to the queue', exact: true }).waitFor();
+
+			await card.click({ button: 'right' });
+			assert.equal(await menu(page).getAttribute('aria-label'), 'Artist: Artist 0000');
+			assert.ok((await names(page)).includes('Add to favourites'));
+			assert.ok((await names(page)).includes('Blacklist artist'));
+			await item(page, 'Add to favourites').click();
+			await page.waitForFunction(() => document.querySelector('[role="menu"]') === null);
+			assert.ok(subsonic.state.starred.has('ar0'), 'artist favourite was not sent with artistId');
+			assert.equal(
+				await card.getByRole('button', { name: 'Remove from favourites', exact: true }).getAttribute('aria-pressed'),
+				'true',
+				'the card did not show the favourited state'
+			);
+			await card.locator('.title').click();
+			await page.waitForURL('**/artists/ar0');
+			await page.getByRole('button', { name: 'Remove from favourites', exact: true }).waitFor();
+			assert.equal(
+				await page.getByRole('button', { name: 'Remove from favourites', exact: true }).getAttribute('aria-pressed'),
+				'true',
+				'the artist detail page loaded stale favorite data'
+			);
+			await page.goBack({ waitUntil: 'networkidle' });
+			assert.equal(
+				await page.locator('a.card[href="/artists/ar0"]').getByRole('button', { name: 'Remove from favourites', exact: true }).getAttribute('aria-pressed'),
+				'true',
+				'the artist list restored a stale favourite state after returning'
+			);
+
+			const returnedCard = page.locator('a.card[href="/artists/ar0"]');
+			await returnedCard.click({ button: 'right' });
+			await item(page, 'Blacklist artist').click();
+			await page.waitForFunction(() => document.querySelector('[role="menu"]') === null);
+			assert.ok(subsonic.state.blacklisted.has('ar0'));
+			const blacklisted = returnedCard.getByRole('button', { name: 'Remove artist from blacklist', exact: true });
+			assert.equal(await blacklisted.getAttribute('aria-pressed'), 'true');
+			assert.ok((await blacklisted.getAttribute('class')).includes('active'), 'the active blacklist icon was not highlighted');
+			await page.locator('a.card[href="/artists/ar0"] .title').click();
+			await page.waitForURL('**/artists/ar0');
+			await page.getByRole('button', { name: 'Remove artist from blacklist', exact: true }).waitFor();
+			assert.equal(
+				await page.getByRole('button', { name: 'Remove artist from blacklist', exact: true }).getAttribute('aria-pressed'),
+				'true',
+				'the artist detail page loaded stale blacklist data'
+			);
+			await page.goBack({ waitUntil: 'networkidle' });
+			assert.equal(
+				await page.locator('a.card[href="/artists/ar0"]').getByRole('button', { name: 'Remove artist from blacklist', exact: true }).getAttribute('aria-pressed'),
+				'true',
+				'the artist list restored a stale blacklist state after returning'
+			);
+
+			await page.locator('a.card[href="/artists/ar0"]').click({ button: 'right' });
+			await item(page, 'Remove artist from blacklist').click();
+			await page.waitForFunction(() => document.querySelector('[role="menu"]') === null);
+			assert.ok(!subsonic.state.blacklisted.has('ar0'));
+		} finally {
+			subsonic.state.blacklisted.clear();
+			subsonic.state.blacklistCalls.length = 0;
+			subsonic.state.starred.delete('ar0');
 			await page.close();
 		}
 		assert.deepEqual(problems, []);

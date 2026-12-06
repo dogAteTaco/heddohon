@@ -80,7 +80,7 @@
 	const NAME_KEY = 'heddohon.together.name';
 	let guestName = $state(untrack(() => data.viewer?.name ?? ''));
 
-	const base = $derived(`/together/${data.token}`);
+	const base = $derived(`/together/${encodeURIComponent(data.token)}`);
 	const queueUrl = $derived(mayAdd ? `${base}/queue` : `${base}/guest/queue`);
 	/** The guest's library, for the links on the artist and the album of what plays now. */
 	let library = $state<ReturnType<typeof TogetherLibrary> | null>(null);

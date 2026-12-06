@@ -177,6 +177,8 @@
 						subtitle={artist.albumCount ? `${artist.albumCount} albums` : null}
 						coverArt={artist.coverArt}
 						portrait
+						artist={artist}
+						onplay={() => playContainer('artist', artist.id)}
 					/>
 				{/each}
 			</MediaGrid>

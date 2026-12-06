@@ -39,9 +39,9 @@ export function isPending(kind: StarKind, id: string): boolean {
  * Sets the item's state at once and reverts it if the server refuses. Does
  * nothing while a change to the same item is in flight.
  */
-export async function setStarred(kind: StarKind, id: string, starred: boolean): Promise<void> {
+export async function setStarred(kind: StarKind, id: string, starred: boolean): Promise<boolean> {
 	const key = keyOf(kind, id);
-	if (pending.has(key)) return;
+	if (pending.has(key)) return false;
 
 	const settle = (value: boolean) => {
 		changed.set(key, value);
@@ -57,9 +57,14 @@ export async function setStarred(kind: StarKind, id: string, starred: boolean): 
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ id, kind, starred })
 		});
-		if (!response.ok) settle(!starred);
+		if (!response.ok) {
+			settle(!starred);
+			return false;
+		}
+		return true;
 	} catch {
 		settle(!starred);
+		return false;
 	} finally {
 		pending.delete(key);
 	}

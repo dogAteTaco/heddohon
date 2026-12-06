@@ -67,7 +67,20 @@
 
 <style>
 	.back {
-		display: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.15rem;
+		justify-self: start;
+		margin: 0 0 var(--space-2) -0.35rem;
+		padding: 0.35rem 0.6rem 0.35rem 0.25rem;
+		border-radius: var(--r-md);
+		color: var(--text-muted);
+		font-size: 0.875rem;
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	.back:active {
+		background: var(--bg-hover);
 	}
 
 	/* The phone layout, where the rail and the path strip are not shown. */
@@ -77,20 +90,6 @@
 		.back {
 			position: relative;
 			z-index: 2;
-			display: inline-flex;
-			align-items: center;
-			gap: 0.15rem;
-			justify-self: start;
-			margin: 0 0 var(--space-2) -0.35rem;
-			padding: 0.35rem 0.6rem 0.35rem 0.25rem;
-			border-radius: var(--r-md);
-			color: var(--text-muted);
-			font-size: 0.875rem;
-			-webkit-tap-highlight-color: transparent;
-		}
-
-		.back:active {
-			background: var(--bg-hover);
 		}
 	}
 </style>

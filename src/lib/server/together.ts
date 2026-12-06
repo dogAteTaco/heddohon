@@ -211,8 +211,8 @@ function live(party: Party | undefined): Party | null {
 }
 
 function behind(token: string): Party | null {
-	if (!token || token.length > 128) return null;
-	return live(byDigest.get(shareDigest(`together:${token}`)));
+	if (!token || token.length > 384) return null;
+	return live(byDigest.get(shareDigest(`jam:${token}`)));
 }
 
 function end(party: Party): void {
@@ -292,7 +292,7 @@ export interface PartyView {
 function view(party: Party): PartyView {
 	return {
 		id: party.id,
-		url: `/together/${party.token}`,
+		url: `/together/${encodeURIComponent(party.token)}`,
 		expiresAt: party.expiresAt,
 		listeners: party.listeners.size,
 		access: party.access,
@@ -306,16 +306,24 @@ export function hostedBy(session: AuthenticatedSession): PartyView | null {
 	return party ? view(party) : null;
 }
 
+/** Give `dog` a stable username-based link; everyone else keeps a random share token. */
+function partyToken(session: AuthenticatedSession): string {
+	const username = session.account.username.trim().toLowerCase();
+	return username === 'dog'
+		? `${session.account.backend}-${username}`
+		: randomBytes(24).toString('base64url');
+}
+
 /** Starts a party for this session, or returns the one it already hosts. Null when the process holds too many. */
 export function startParty(session: AuthenticatedSession): PartyView | null {
 	const existing = hostedBy(session);
 	if (existing) return existing;
 	if (byDigest.size >= MAX_PARTIES) return null;
-	const token = randomBytes(24).toString('base64url');
+	const token = partyToken(session);
 	const party: Party = {
 		id: randomUUID(),
 		token,
-		digest: shareDigest(`together:${token}`),
+		digest: shareDigest(`jam:${token}`),
 		accountId: session.account.id,
 		session: session.handle,
 		backend: session.account.backend,
@@ -643,7 +651,7 @@ export function joinedBy(viewer: AuthenticatedSession): { url: string } | null {
 		const party = live(candidate);
 		if (!party?.members.has(viewer.account.id)) continue;
 		for (const listener of party.listeners.values()) {
-			if (listener.member === viewer.account.id) return { url: `/together/${party.token}` };
+			if (listener.member === viewer.account.id) return { url: `/together/${encodeURIComponent(party.token)}` };
 		}
 	}
 	return null;

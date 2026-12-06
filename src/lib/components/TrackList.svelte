@@ -10,6 +10,7 @@
 	import { page } from '$app/state';
 	import Cover from './Cover.svelte';
 	import FavouriteButton from './FavouriteButton.svelte';
+	import BlacklistButton from './BlacklistButton.svelte';
 	import Icon from './Icon.svelte';
 	import QualityBadge from './QualityBadge.svelte';
 	import Rise from './Rise.svelte';
@@ -358,6 +359,9 @@
 
 					<div class="actions">
 						<FavouriteButton id={song.id} kind="song" starred={song.starred} />
+						{#if page.data.blacklisting}
+							<BlacklistButton id={song.id} kind="song" blacklisted={song.blacklisted} compact />
+						{/if}
 						<button
 							class="row-action"
 							onclick={(event) => {

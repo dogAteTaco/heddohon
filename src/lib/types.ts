@@ -60,6 +60,8 @@ export interface Song {
 	genre: string | null;
 	coverArt: string | null;
 	starred: boolean;
+	/** Whether the music server blacklisted this track, where supported. */
+	blacklisted?: boolean;
 	/** Epoch millis it was starred, where the server reports it (Subsonic does, Jellyfin does not). */
 	starredAt: number | null;
 	playCount: number | null;
@@ -141,6 +143,8 @@ export interface Artist {
 	albumCount: number | null;
 	coverArt: string | null;
 	starred: boolean;
+	/** Whether the music server blacklisted this artist, where supported. */
+	blacklisted?: boolean;
 	/** Epoch millis it was starred, where the server reports it. */
 	starredAt: number | null;
 }

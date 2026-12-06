@@ -290,6 +290,7 @@ function toSong(raw: Record<string, any>): Song {
 		genre: raw.genre ?? null,
 		coverArt: raw.coverArt ? String(raw.coverArt) : null,
 		starred: Boolean(raw.starred),
+		blacklisted: raw.blacklisted === true,
 		starredAt: starredAt(raw.starred),
 		playCount: numberOrNull(raw.playCount),
 		rating: ratingOf(raw.userRating),
@@ -359,6 +360,7 @@ function fromNative(raw: Record<string, unknown>): Song {
 		genre: text(raw.genre),
 		coverArt: coverArtOf(raw, id, disc),
 		starred: raw.starred === true,
+		blacklisted: raw.blacklisted === true,
 		starredAt: starredAt(raw.starredAt),
 		playCount: numberOrNull(raw.playCount),
 		rating: ratingOf(raw.rating),
@@ -423,6 +425,7 @@ function toArtist(raw: Record<string, any>): Artist {
 		albumCount: numberOrNull(raw.albumCount),
 		coverArt: raw.coverArt ? String(raw.coverArt) : raw.artistImageUrl ? null : null,
 		starred: Boolean(raw.starred),
+		blacklisted: raw.blacklisted === true,
 		starredAt: starredAt(raw.starred)
 	};
 }
@@ -1086,6 +1089,11 @@ export const subsonicBackend: MediaBackend = {
 	async setStarred(cred, id, kind: StarKind, starred) {
 		const key = kind === 'album' ? 'albumId' : kind === 'artist' ? 'artistId' : 'id';
 		await call(cred, starred ? 'star.view' : 'unstar.view', { [key]: id });
+	},
+
+	async setBlacklisted(cred, id, kind, blacklisted) {
+		const key = kind === 'artist' ? 'artistId' : 'id';
+		await call(cred, blacklisted ? 'blacklist.view' : 'unblacklist.view', { [key]: id });
 	},
 
 	async setRating(cred, id, rating) {

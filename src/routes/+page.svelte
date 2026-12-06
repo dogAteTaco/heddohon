@@ -16,11 +16,45 @@
 	import Avatar from '#lib/components/Avatar.svelte';
 	import { avatarUrl } from '#lib/client/listeners.svelte.ts';
 	import { playContainer } from '#lib/client/actions.ts';
+	import type { Song } from '#lib/types.ts';
 	import type { RememberedAlbum } from '#lib/server/history.ts';
 	import type { PageData } from './$types';
 	import Rise from '#lib/components/Rise.svelte';
 
 	let { data }: { data: PageData } = $props();
+	let refreshedDiscover = $state<Song[] | null>(null);
+	const discoverSongs = $derived(refreshedDiscover ?? data.discover);
+	let refreshingDiscover = $state(false);
+	let discoverError = $state<string | null>(null);
+
+	$effect(() => {
+		data.discover;
+		refreshedDiscover = null;
+		discoverError = null;
+	});
+
+	async function refreshDiscover() {
+		refreshingDiscover = true;
+		discoverError = null;
+		try {
+			const response = await fetch('/api/tracks', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ source: 'random', limit: 12 })
+			});
+			if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
+			const result: { songs: Song[] } = await response.json();
+			if (result.songs.length === 0) {
+				discoverError = 'No new songs were returned. Try again.';
+				return;
+			}
+			refreshedDiscover = result.songs;
+		} catch {
+			discoverError = 'Could not load new songs. Try again.';
+		} finally {
+			refreshingDiscover = false;
+		}
+	}
 
 	// The newest release is promoted out of the shelf and given the lead.
 	const featured = $derived(data.recentlyAdded[0] ?? null);
@@ -94,8 +128,8 @@
 			{/if}
 			<h1>Your library</h1>
 		</div>
-		{#if data.discover.length > 0}
-			<button class="hh-button shuffle" onclick={() => player.playShuffled(data.discover)}>
+		{#if discoverSongs.length > 0}
+			<button class="hh-button shuffle" onclick={() => player.playShuffled(discoverSongs)}>
 				<Icon name="shuffle" size={16} />
 				Shuffle something
 			</button>
@@ -191,10 +225,25 @@
 			</section>
 		{/if}
 
-		{#if data.discover.length > 0}
+		{#if discoverSongs.length > 0}
 			<section>
-				<SectionHeader title="Something different" />
-				<TrackList songs={data.discover} variant="artwork" showAlbum showQuality={false} columns />
+				<SectionHeader title="Something different">
+					{#snippet actions()}
+						<button
+							class="hh-button"
+							type="button"
+							onclick={() => void refreshDiscover()}
+							disabled={refreshingDiscover}
+							aria-busy={refreshingDiscover}
+							aria-label="Refresh random songs"
+						>
+							<Icon name="shuffle" size={16} />
+							{refreshingDiscover ? 'Refreshing…' : 'Refresh'}
+						</button>
+					{/snippet}
+				</SectionHeader>
+				{#if discoverError}<p class="hh-muted" role="alert">{discoverError}</p>{/if}
+				<TrackList songs={discoverSongs} variant="artwork" showAlbum showQuality={false} columns />
 			</section>
 		{/if}
 

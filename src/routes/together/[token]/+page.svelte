@@ -19,12 +19,11 @@
 	 * of what plays then open in that library.
 	 */
 	import { onMount, untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { colorOfImage, DEFAULT_ARTWORK_COLOR, holdArtworkColor } from '#lib/client/artwork.ts';
 	import { formatDuration } from '#lib/client/format.ts';
-	import Icon from '#lib/components/Icon.svelte';
 	import Reactions from '#lib/components/Reactions.svelte';
-	import Sidebar from '#lib/components/Sidebar.svelte';
 	import type { FloatingReaction } from '#lib/client/together.svelte.ts';
 	import type { MemberView, PartyState, QueueRow } from '#lib/server/together.ts';
 	import ElasticSlider from '#lib/components/bits/ElasticSlider.svelte';
@@ -83,15 +82,6 @@
 	let library = $state<ReturnType<typeof TogetherLibrary> | null>(null);
 	let libraryAt = $state<HTMLElement | null>(null);
 	const browsable = $derived(!!member && access === 'add');
-	const partyView = $derived(page.url.searchParams.get('view') ?? 'now');
-	const selectedTab = $derived.by(() => {
-		const view = page.url.searchParams.get('view');
-		return view === 'artists' || view === 'albums' || view === 'genres' ? view : 'search';
-	});
-
-	function leaveParty() {
-		window.location.assign(data.viewer ? '/' : '/login');
-	}
 
 	async function showInLibrary(kind: 'artist' | 'album') {
 		if (!current || !library) return;
@@ -171,9 +161,8 @@
 		joined = true;
 		problem = null;
 		// Started before anything is awaited: the press is what lets the sound start.
-		const following = follow();
+		void follow();
 		await enrol();
-		await following;
 	}
 
 	/**
@@ -181,26 +170,36 @@
 	 * Asked again when the stream reopens: the server knows a member's page by
 	 * its stream.
 	 */
-	async function enrol() {
-		if (!joined || !listenerId) return;
-		if (!mayAdd) return asGuest ? enrolGuest() : undefined;
+	async function enrol(): Promise<boolean> {
+		if (!joined || !listenerId) return false;
+		if (!mayAdd) return asGuest ? enrolGuest() : false;
 		const response = await fetch(`${base}/join`, {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ listener: listenerId })
 		}).catch(() => null);
-		if (response?.ok) member = (await response.json()).member as MemberView;
+		if (response?.ok) {
+			member = (await response.json()).member as MemberView;
+			await goto('/');
+			return true;
+		}
+		if (response) problem = (await response.json().catch(() => null))?.message ?? 'You could not join this listening session.';
+		return false;
 	}
 
 	/** As `enrol`, for a guest: the name goes to the host, and the server keeps the guest's key in a cookie. */
-	async function enrolGuest() {
+	async function enrolGuest(): Promise<boolean> {
 		const response = await fetch(`${base}/guest`, {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ listener: listenerId, name: guestName })
 		}).catch(() => null);
-		if (response?.ok) member = (await response.json()).member as MemberView;
-		else if (response) problem = (await response.json().catch(() => null))?.message ?? 'You could not join under that name.';
+		if (response?.ok) {
+			member = (await response.json()).member as MemberView;
+			return true;
+		}
+		if (response) problem = (await response.json().catch(() => null))?.message ?? 'You could not join under that name.';
+		return false;
 	}
 
 	async function add(song: Pick<Song, 'id' | 'title'>) {
@@ -270,6 +269,7 @@
 			source.close();
 			audio?.pause();
 		});
+		if (mayAdd && page.url.searchParams.get('join') === '1') void join();
 		// Drift is checked each second between reports, which come every 15.
 		const drift = setInterval(() => {
 			position = expected();
@@ -317,22 +317,7 @@
 <div class="hh-ambience" aria-hidden="true"></div>
 <Reactions {reactions} />
 
-<div class="party-shell">
-	<Sidebar appName={page.data.appName ?? 'Heddohon'} party={{ base, browsable }} onLeave={leaveParty} />
-	<div class="party-main">
-		<nav class="mobile-nav" aria-label="Listening party navigation">
-			<a href={`${base}?view=now#now-playing`} aria-current={partyView === 'now' ? 'page' : undefined}><Icon name="home" size={17} />Now</a>
-			{#if browsable}
-				<a href={`${base}?view=search#library`} aria-current={partyView === 'search' ? 'page' : undefined}><Icon name="search" size={17} />Search</a>
-				<a href={`${base}?view=artists#library`} aria-current={partyView === 'artists' ? 'page' : undefined}><Icon name="artist" size={17} />Artists</a>
-				<a href={`${base}?view=albums#library`} aria-current={partyView === 'albums' ? 'page' : undefined}><Icon name="album" size={17} />Albums</a>
-				<a href={`${base}?view=genres#library`} aria-current={partyView === 'genres' ? 'page' : undefined}><Icon name="genre" size={17} />Genres</a>
-			{/if}
-			<a href={`${base}?view=queue#queue`} aria-current={partyView === 'queue' ? 'page' : undefined}><Icon name="queue" size={17} />Queue</a>
-			<button type="button" onclick={leaveParty}><Icon name="logout" size={17} />Leave</button>
-		</nav>
-
-<main class="stage" id="now-playing">
+<main class="stage">
 	<div class="art">
 		{#if coverUrl}
 			<img bind:this={cover} src={coverUrl} alt="" />
@@ -413,12 +398,12 @@
 		<section class="next">
 			{#if browsable}
 				{#if note}<p class="note" class:failed={note.failed} role="status">{note.text}</p>{/if}
-				<div class="library-at" bind:this={libraryAt} id="library">
-					<TogetherLibrary bind:this={library} {base} onadd={add} selected={selectedTab} />
+				<div class="library-at" bind:this={libraryAt}>
+					<TogetherLibrary bind:this={library} {base} onadd={add} />
 				</div>
 			{/if}
 
-			<h2 class="hh-eyebrow" id="queue">Up next</h2>
+			<h2 class="hh-eyebrow">Up next</h2>
 			{#if queue.length === 0}
 				<p class="hh-muted empty">Nothing is queued.</p>
 			{:else}
@@ -439,8 +424,6 @@
 		</section>
 	{/if}
 </main>
-	</div>
-</div>
 
 <audio class="together-audio" bind:this={audio} preload="auto"></audio>
 
@@ -449,22 +432,6 @@
 	.hh-ambience {
 		position: fixed;
 		inset: 0;
-	}
-
-	.party-shell {
-		display: grid;
-		grid-template-areas: 'rail main';
-		grid-template-columns: var(--rail-width) minmax(0, 1fr);
-		min-height: 100dvh;
-	}
-
-	.party-main {
-		grid-area: main;
-		min-width: 0;
-	}
-
-	.mobile-nav {
-		display: none;
 	}
 
 	.stage {
@@ -476,7 +443,7 @@
 		justify-content: center;
 		gap: var(--space-7);
 		padding: var(--space-6) var(--space-5);
-		padding-top: var(--space-6);
+		padding-top: var(--bare-top);
 		color: var(--text-default);
 	}
 
@@ -669,45 +636,7 @@
 		color: var(--danger);
 	}
 
-	@media (max-width: 60rem) {
-		.party-shell {
-			grid-template-areas: 'main';
-			grid-template-columns: minmax(0, 1fr);
-		}
-
-		.mobile-nav {
-			position: sticky;
-			top: 0;
-			z-index: 20;
-			display: flex;
-			align-items: center;
-			gap: var(--space-1);
-			overflow-x: auto;
-			padding: var(--space-2);
-			border-bottom: 1px solid var(--border-hairline);
-			background: color-mix(in srgb, var(--bg-surface) 86%, transparent);
-			-webkit-backdrop-filter: var(--control-blur);
-			backdrop-filter: var(--control-blur);
-		}
-
-		.mobile-nav a,
-		.mobile-nav button {
-			display: inline-flex;
-			align-items: center;
-			gap: 0.35rem;
-			flex: none;
-			padding: 0.45rem 0.6rem;
-			border-radius: var(--r-pill);
-			font-size: 0.8125rem;
-			white-space: nowrap;
-			color: var(--text-default);
-		}
-
-		.mobile-nav [aria-current='page'] {
-			background: var(--bg-hover);
-			color: var(--text-strong);
-		}
-
+	@media (max-width: 44rem) {
 		.stage {
 			grid-template-columns: minmax(0, 20rem);
 			gap: var(--space-5);

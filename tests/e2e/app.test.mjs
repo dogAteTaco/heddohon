@@ -821,6 +821,36 @@ describe('artists', () => {
 		assert.ok(!last.html.includes('Artist 0199'));
 	});
 
+	test('the infinite-scroll endpoint returns the next page from the same name-sorted list', async () => {
+		const response = await user.request('/api/artists?page=2');
+		assert.equal(response.status, 200);
+		const result = await response.json();
+		assert.equal(result.page, 2);
+		assert.equal(result.items.length, 100);
+		assert.equal(result.items[0].name, 'Artist 0100');
+		assert.equal(result.items.at(-1).name, 'Artist 0199');
+		assert.equal(result.hasNext, true);
+	});
+
+	test('names with a leading A are grouped and ordered under A', async () => {
+		await asFreshAccount('artist-sort', async (client) => {
+			subsonic.state.artistNames.set(0, 'A Perfect Circle');
+			subsonic.state.artistNames.set(1, 'A Day to Remember');
+			subsonic.state.artistNames.set(2, 'The Beatles');
+			try {
+				const { html } = await client.page('/artists');
+				const groupA = html.match(/<section class="group" id="letter-A"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? '';
+				assert.match(groupA, /A Day to Remember/);
+				assert.match(groupA, /A Perfect Circle/);
+				assert.ok(groupA.indexOf('A Day to Remember') < groupA.indexOf('A Perfect Circle'));
+				assert.match(html.match(/<section class="group" id="letter-B"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? '', /The Beatles/);
+				assert.doesNotMatch(html, /id="letter-D"|id="letter-P"/);
+			} finally {
+				subsonic.state.artistNames.clear();
+			}
+		});
+	});
+
 	test('the filter searches the whole library, not the page', async () => {
 		const { html } = await user.page('/artists?q=0249');
 		assert.match(html, /Artist 0249/);
@@ -1522,14 +1552,35 @@ describe('playback on another browser', () => {
 			const started = await client.json('/api/together', 'POST', {});
 			assert.equal(started.status, 200, explain('listening together would not start'));
 			const { party } = await started.json();
-			assert.equal(party.access, 'listen', 'a party started letting the link add');
-			if (access === 'listen') return { client, party };
+			assert.equal(party.access, 'add', 'a new party did not let members add tracks');
+			if (access === 'add') return { client, party };
 			const set = await client.json('/api/together/access', 'POST', { access });
-			assert.equal(set.status, 200, explain('the host could not let the party add'));
+			assert.equal(set.status, 200, explain('the host could not change party access'));
 			return { client, party: (await set.json()).party };
 		};
 		const report = (client, state) => client.json('/api/together/state', 'POST', { state });
 		const song = (id, extra = {}) => ({ songId: id, title: `Song ${id.slice(1)}`, artist: 'Artist', album: 'Album', coverArt: 'al-3', duration: 180, position: 10, playing: true, ...extra });
+
+		test('live parties are discoverable only by compatible accounts that have not joined', async () => {
+			const { client, party } = await host();
+			try {
+				assert.deepEqual((await (await client.json('/api/together/live')).json()).parties, [], 'the host saw its own party as joinable');
+
+				const viewer = await signedIn('seconduser', 'secondpass');
+				const response = await viewer.json('/api/together/live');
+				assert.equal(response.status, 200, explain('live parties could not be listed'));
+				assert.deepEqual((await response.json()).parties, [
+					{ url: party.url, hostName: 'testuser', listeners: 0 }
+				]);
+
+				const otherBackend = new Client(app.url);
+				await otherBackend.signIn({ username: 'jfuser', password: 'jfpass', backend: 'jellyfin' });
+				assert.deepEqual((await (await otherBackend.json('/api/together/live')).json()).parties, []);
+				assert.equal((await new Client(app.url).json('/api/together/live')).status, 401);
+			} finally {
+				await client.json('/api/together', 'DELETE', {});
+			}
+		});
 
 		test('a visitor with no account follows what the host plays, and may play only that', async () => {
 			const { client, party } = await host();
@@ -1769,6 +1820,25 @@ describe('playback on another browser', () => {
 				assert.equal((await add(second.client, party, 'x'.repeat(256))).status, 400);
 			} finally {
 				subsonic.state.hidden.clear();
+				second.stream.cancel();
+				await client.json('/api/together', 'DELETE', {});
+			}
+		});
+
+		test('a member can add a bounded batch of tracks with one rate-limit slot', async () => {
+			const { client, party } = await host();
+			const second = await member(party);
+			try {
+				const response = await second.client.json(`${party.url}/queue`, 'POST', { songIds: ['s8a', 's8b'] });
+				assert.equal(response.status, 200);
+				assert.equal((await response.json()).entries.length, 2);
+				assert.equal((await add(second.client, party, 's8a')).status, 429, 'a batch did not consume the member rate limit');
+				assert.equal(
+					(await second.client.json(`${party.url}/queue`, 'POST', { songIds: Array.from({ length: 51 }, () => 's8a') })).status,
+					400,
+					'a batch exceeded its 50-track limit'
+				);
+			} finally {
 				second.stream.cancel();
 				await client.json('/api/together', 'DELETE', {});
 			}

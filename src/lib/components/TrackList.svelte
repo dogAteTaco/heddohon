@@ -30,6 +30,8 @@
 		 * where one column at that width left most of each row empty.
 		 */
 		columns = false,
+		displayOnly = false,
+		coverSource = null,
 		/** Supplied by the playlist page so rows can be removed from it, one or the selection at a time. */
 		onremove = null,
 		onmove = null
@@ -41,6 +43,10 @@
 		groupByDisc?: boolean;
 		albumArtist?: string | null;
 		columns?: boolean;
+		/** Renders the artwork-card layout without playback or queue actions. */
+		displayOnly?: boolean;
+		/** Overrides the cover source for each row, for example through a shared-library proxy. */
+		coverSource?: ((song: Song, size: number) => string | null) | null;
 		onremove?: ((indexes: number[]) => void) | null;
 		/**
 		 * Makes the list reorderable: each row gets a handle, dragged with a
@@ -51,7 +57,9 @@
 		onmove?: ((from: number, to: number) => void) | null;
 	} = $props();
 
-	const currentId = $derived(player.current?.id ?? null);
+	const partyMode = $derived(Boolean(page.data.party));
+	const partyCanAdd = $derived(page.data.party?.access === 'add');
+	const currentId = $derived(partyMode ? null : (player.current?.id ?? null));
 
 	const credited = (song: Song) => Boolean(song.artist) && song.artist !== albumArtist;
 
@@ -87,7 +95,12 @@
 	 * restarted the track.
 	 */
 	function activate(index: number) {
+		if (displayOnly) return;
 		const song = songs[index];
+		if (partyMode) {
+			if (partyCanAdd && !song.live) void together.add(song);
+			return;
+		}
 		if (song.id === currentId) {
 			if (player.running) player.pause();
 			else void player.play();
@@ -234,15 +247,15 @@
 					class="track"
 					class:current={isCurrent}
 					class:selected={isSelected}
-					role="button"
-					tabindex="0"
-					onclickcapture={(event) => selectable.click(event, index)}
-					onmousedown={(event) => selectable.mousedown(event)}
-					onpointerdown={(event) => selectable.pointerdown(event, index)}
-					onpointermove={(event) => selectable.pointermove(event)}
-					onpointerup={() => selectable.pointerend()}
-					onpointercancel={() => selectable.pointerend()}
-					ondblclick={(event) => {
+					role={displayOnly ? undefined : 'button'}
+					tabindex={displayOnly ? undefined : 0}
+					onclickcapture={displayOnly ? undefined : (event) => selectable.click(event, index)}
+					onmousedown={displayOnly ? undefined : (event) => selectable.mousedown(event)}
+					onpointerdown={displayOnly ? undefined : (event) => selectable.pointerdown(event, index)}
+					onpointermove={displayOnly ? undefined : (event) => selectable.pointermove(event)}
+					onpointerup={displayOnly ? undefined : () => selectable.pointerend()}
+					onpointercancel={displayOnly ? undefined : () => selectable.pointerend()}
+					ondblclick={displayOnly ? undefined : (event) => {
 						// A double press on a control in the row is that control's.
 						// `stopPropagation` on its clicks does not stop the `dblclick` that
 						// follows, which started the row's song. Two clicks that pick
@@ -251,8 +264,8 @@
 						if (event.shiftKey || event.ctrlKey || event.metaKey || selectable.active) return;
 						activate(index);
 					}}
-					onkeydown={(event) => onKey(event, index)}
-					oncontextmenu={(event) => {
+					onkeydown={displayOnly ? undefined : (event) => onKey(event, index)}
+					oncontextmenu={displayOnly ? undefined : (event) => {
 						if (selectable.contextmenu(event, index)) return;
 						// On a picked row the menu is for every picked row.
 						if (isSelected) {
@@ -290,7 +303,13 @@
 					<div class="lead">
 						{#if variant === 'artwork'}
 							<div class="thumb">
-								<Cover coverArt={song.coverArt} size={96} alt="" radius="var(--r-sm)" />
+								<Cover
+									coverArt={song.coverArt}
+									source={coverSource?.(song, 96) ?? null}
+									size={96}
+									alt=""
+									radius="var(--r-sm)"
+								/>
 								{#if isSelected}
 									<span class="picked" aria-hidden="true"><Icon name="check" size={18} /></span>
 								{/if}
@@ -301,32 +320,40 @@
 								and swells a little: a play glyph there was a second picture in
 								a column of numbers. The label says what a press does.
 							-->
-							<button
-								class="index hh-numeric"
-								onclick={() => activate(index)}
-								aria-label={isCurrent && player.running ? `Pause ${song.title}` : `Play ${song.title}`}
-							>
-								<span class="resting">
-									{#if isCurrent && player.running}
-										<!-- Still while the sound is held up: they keep time with the music. -->
-										<span class="bars" class:held={player.buffering} aria-hidden="true">
-											<i></i><i></i><i></i><i></i>
-										</span>
-									{:else if isSelected}
-										<Icon name="check" size={14} />
-									{:else}
-										{song.track ?? index + 1}
-									{/if}
-								</span>
-							</button>
+							{#if displayOnly}
+								<span class="index hh-numeric">{song.track ?? index + 1}</span>
+							{:else}
+								<button
+									class="index hh-numeric"
+									disabled={partyMode && !partyCanAdd}
+									onclick={() => activate(index)}
+									aria-label={partyMode ? `Add ${song.title} to the party queue` : isCurrent && player.running ? `Pause ${song.title}` : `Play ${song.title}`}
+								>
+									<span class="resting">
+										{#if partyMode}
+											<Icon name="queue" size={14} />
+										{:else if isCurrent && player.running}
+											<!-- Still while the sound is held up: they keep time with the music. -->
+											<span class="bars" class:held={player.buffering} aria-hidden="true">
+												<i></i><i></i><i></i><i></i>
+											</span>
+										{:else if isSelected}
+											<Icon name="check" size={14} />
+										{:else}
+											{song.track ?? index + 1}
+										{/if}
+									</span>
+								</button>
+							{/if}
 						{/if}
-						{#if variant === 'artwork'}
+						{#if variant === 'artwork' && !displayOnly}
 							<!-- The cover is the play control here, and lifts and glows on
 							     hover as the number does in a numbered list. -->
 							<button
 								class="play-overlay"
+								disabled={partyMode && !partyCanAdd}
 								onclick={() => activate(index)}
-								aria-label={isCurrent && player.running ? `Pause ${song.title}` : `Play ${song.title}`}
+								aria-label={partyMode ? `Add ${song.title} to the party queue` : isCurrent && player.running ? `Pause ${song.title}` : `Play ${song.title}`}
 							></button>
 						{/if}
 					</div>
@@ -334,18 +361,26 @@
 					<div class="meta">
 						<span class="title hh-truncate">{song.title}</span>
 						{#if isSelected}<span class="hh-visually-hidden">Selected</span>{/if}
-						{#if credited(song) || (showAlbum && song.album)}
+						{#if credited(song) || (showAlbum && song.album) || (displayOnly && song.addedBy)}
 							<span class="sub hh-truncate hh-muted">
 								{#if credited(song)}
-									<a href={song.artistId ? `/artists/${song.artistId}` : '#'}>
-										{song.artist}
-									</a>
+									{#if displayOnly}
+										<span>{song.artist}</span>
+									{:else}
+										<a href={song.artistId ? `/artists/${song.artistId}` : '#'}>{song.artist}</a>
+									{/if}
 								{/if}
 								{#if showAlbum && song.album}
 									{#if credited(song)}<span class="sep" aria-hidden="true">·</span>{/if}
-									<a href={song.albumId ? `/albums/${song.albumId}` : '#'}>
-										{song.album}
-									</a>
+									{#if displayOnly}
+										<span>{song.album}</span>
+									{:else}
+										<a href={song.albumId ? `/albums/${song.albumId}` : '#'}>{song.album}</a>
+									{/if}
+								{/if}
+								{#if displayOnly && song.addedBy}
+									{#if credited(song) || (showAlbum && song.album)}<span class="sep" aria-hidden="true">·</span>{/if}
+									<span>Added by {song.addedBy.name}</span>
 								{/if}
 							</span>
 						{/if}
@@ -357,35 +392,51 @@
 						</div>
 					{/if}
 
+					{#if !displayOnly}
 					<div class="actions">
-						<FavouriteButton id={song.id} kind="song" starred={song.starred} />
-						{#if page.data.blacklisting}
-							<BlacklistButton id={song.id} kind="song" blacklisted={song.blacklisted} compact />
-						{/if}
-						<button
-							class="row-action"
-							onclick={(event) => {
-								event.stopPropagation();
-								player.addToQueue([song]);
-							}}
-							aria-label="Add {song.title} to the queue"
-							title="Add to queue"
-						>
-							<Icon name="queue" size={16} />
-						</button>
-						<button
-							class="row-action"
-							onclick={(event) => {
-								event.stopPropagation();
-								addSongsToPlaylist([song], song.title);
-							}}
-							aria-label="Add {song.title} to a playlist"
-							title="Add to playlist"
-						>
-							<Icon name="plus" size={16} />
-						</button>
-						<!-- While the account is a member of someone's listen-together session. -->
-						{#if together.joined && !song.live}
+						{#if partyMode}
+							{#if partyCanAdd && !song.live}
+								<button
+									class="row-action"
+									onclick={(event) => {
+										event.stopPropagation();
+										void together.add(song);
+									}}
+									aria-label="Add {song.title} to the party queue"
+									title="Add to party queue"
+								>
+									<Icon name="queue" size={16} />
+								</button>
+							{/if}
+						{:else}
+							<FavouriteButton id={song.id} kind="song" starred={song.starred} />
+							{#if page.data.blacklisting}
+								<BlacklistButton id={song.id} kind="song" blacklisted={song.blacklisted} compact />
+							{/if}
+							<button
+								class="row-action"
+								onclick={(event) => {
+									event.stopPropagation();
+									player.addToQueue([song]);
+								}}
+								aria-label="Add {song.title} to the queue"
+								title="Add to queue"
+							>
+								<Icon name="queue" size={16} />
+							</button>
+							<button
+								class="row-action"
+								onclick={(event) => {
+									event.stopPropagation();
+									addSongsToPlaylist([song], song.title);
+								}}
+								aria-label="Add {song.title} to a playlist"
+								title="Add to playlist"
+							>
+								<Icon name="plus" size={16} />
+							</button>
+							<!-- While the account is a member of someone's listen-together session. -->
+							{#if together.joined && !song.live}
 							<button
 								class="row-action"
 								onclick={(event) => {
@@ -397,8 +448,8 @@
 							>
 								<Icon name="radio" size={15} />
 							</button>
-						{/if}
-						{#if page.data.sharing}
+							{/if}
+							{#if page.data.sharing}
 							<button
 								class="row-action"
 								onclick={(event) => {
@@ -410,8 +461,8 @@
 							>
 								<Icon name="share" size={15} />
 							</button>
-						{/if}
-						{#if onremove}
+							{/if}
+							{#if onremove}
 							<button
 								class="row-action row-action--danger"
 								onclick={(event) => {
@@ -423,10 +474,13 @@
 							>
 								<Icon name="close" size={15} />
 							</button>
+							{/if}
 						{/if}
 					</div>
+					{/if}
 
 					<!-- On a phone, in place of the actions: the song's menu, as a right click opens it. -->
+					{#if !displayOnly}
 					<button
 						class="row-more"
 						data-select-skip
@@ -449,6 +503,7 @@
 					>
 						<Icon name="more" size={18} />
 					</button>
+					{/if}
 
 					<span class="duration hh-numeric hh-muted">{formatDuration(song.duration)}</span>
 				</div>

@@ -5,8 +5,10 @@ import { radioEnabled } from '#lib/server/radio.ts';
 import { defaultSettings, shippedSettings } from '#lib/server/settings.ts';
 import { customSchemes } from '#lib/server/schemes.ts';
 import { APP_VERSION } from '#lib/server/version.ts';
+import { memberParty } from '#lib/server/together.ts';
+import { ACTIVE_PARTY_COOKIE } from '#lib/server/together-guests.ts';
 
-export const load: LayoutServerLoad = async ({ locals, url }) => {
+export const load: LayoutServerLoad = async ({ locals, url, cookies }) => {
 	let cfg;
 	try {
 		cfg = config();
@@ -41,6 +43,9 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 		};
 	}
 	const session = locals.session;
+	const activePartyToken = cookies.get(ACTIVE_PARTY_COOKIE);
+	const party = session && activePartyToken ? memberParty(activePartyToken, session) : null;
+	if (activePartyToken && !party) cookies.delete(ACTIVE_PARTY_COOKIE, { path: '/' });
 
 	return {
 		appName: cfg.appName,
@@ -72,6 +77,7 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 		// Whether Track details asks for a song's tempo, key and loudness; see `/api/sound/[id]`.
 		analysis: cfg.analysis,
 		account: session?.account ?? null,
+		party,
 		// The upstream URL is never included — the browser only learns the label.
 		serverLabel:
 			cfg.upstreams.find((upstream) => upstream.kind === session?.account.backend)?.label ?? '',

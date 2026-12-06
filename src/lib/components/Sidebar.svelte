@@ -3,14 +3,14 @@
 	import { navigating, page } from '$app/state';
 	import { untrack } from 'svelte';
 	import Icon from './Icon.svelte';
+	import JoinPartyButton from './JoinPartyButton.svelte';
 	import Logo from './Logo.svelte';
 	import Tip from './Tip.svelte';
 
 	let {
 		appName,
-		party,
-		onLeave
-	}: { appName: string; party?: { base: string; browsable: boolean }; onLeave?: () => void } = $props();
+		party
+	}: { appName: string; party?: boolean } = $props();
 
 	type Link = {
 		href: string;
@@ -24,16 +24,10 @@
 	const LINKS = $derived<Link[]>(
 		party
 			? [
-					{ href: `${party.base}?view=now#now-playing`, label: 'Now playing', icon: 'home' as const, view: 'now' },
-					...(party.browsable
-						? [
-								{ href: `${party.base}?view=search#library`, label: 'Search', icon: 'search' as const, view: 'search' },
-								{ href: `${party.base}?view=artists#library`, label: 'Artists', icon: 'artist' as const, view: 'artists' },
-								{ href: `${party.base}?view=albums#library`, label: 'Albums', icon: 'album' as const, view: 'albums' },
-								{ href: `${party.base}?view=genres#library`, label: 'Genres', icon: 'genre' as const, view: 'genres' }
-							]
-						: []),
-					{ href: `${party.base}?view=queue#queue`, label: 'Queue', icon: 'queue' as const, view: 'queue' }
+					{ href: '/', label: 'Home', icon: 'home' as const, exact: true },
+					{ href: '/albums', label: 'Albums', icon: 'album' as const, exact: false },
+					{ href: '/artists', label: 'Artists', icon: 'artist' as const, exact: false },
+					{ href: '/genres', label: 'Genres', icon: 'genre' as const, exact: false }
 				]
 			: [
 					{ href: '/', label: 'Home', icon: 'home' as const, exact: true },
@@ -47,8 +41,7 @@
 					...(page.data.radio ? [{ href: '/radio', label: 'Radio', icon: 'radio' as const, exact: false }] : []),
 					{ href: '/history', label: 'History', icon: 'history' as const, exact: false, also: '/stats' },
 					{ href: '/favourites', label: 'Favourites', icon: 'heart' as const, exact: false },
-					...(page.data.profiles ? [{ href: '/people', label: 'People', icon: 'people' as const, exact: false }] : []),
-					{ href: '/search', label: 'Search', icon: 'search' as const, exact: false }
+					...(page.data.profiles ? [{ href: '/people', label: 'People', icon: 'people' as const, exact: false }] : [])
 				]
 	);
 
@@ -64,8 +57,7 @@
 	// `also` is a second page the entry stands for, and the pages under it:
 	// History is Recently played, Your listening and the recap, which are tabs
 	// of one another.
-	function isActive(href: string, exact: boolean, also?: string, view?: string): boolean {
-		if (party) return (currentUrl.searchParams.get('view') ?? 'now') === view;
+	function isActive(href: string, exact: boolean, also?: string): boolean {
 		if (also && (path === also || path.startsWith(`${also}/`))) return true;
 		return exact ? path === href : path === href || path.startsWith(`${href}/`);
 	}
@@ -85,7 +77,7 @@
 	let marker = $state<{ y: number } | null>(null);
 	let measured = $state(false);
 	let settled = $state(false);
-	const activeIndex = $derived(LINKS.findIndex((link) => isActive(link.href, link.exact ?? false, link.also, link.view)));
+	const activeIndex = $derived(LINKS.findIndex((link) => isActive(link.href, link.exact ?? false, link.also)));
 
 	function place() {
 		const anchor = activeIndex >= 0 ? anchors[activeIndex] : null;
@@ -127,7 +119,7 @@
 -->
 <nav class="rail hh-glass hh-tint-morph hh-float" class:measured aria-label={party ? 'Listening party navigation' : 'Primary'}>
 	<Tip group>
-		<a class="brand" href={party ? `${party.base}?view=now#now-playing` : '/'} title={appName}>
+		<a class="brand" href="/" title={appName}>
 			<span class="mark" aria-hidden="true"><Logo size={19} /></span>
 			<span class="wordmark hh-visually-hidden">{appName}</span>
 		</a>
@@ -141,7 +133,7 @@
 				style:--marker-y="{marker?.y ?? 0}px"
 			></li>
 			{#each LINKS as link, index (link.href)}
-				{@const active = isActive(link.href, link.exact ?? false, link.also, link.view)}
+				{@const active = isActive(link.href, link.exact ?? false, link.also)}
 				<li>
 					<Tip label={link.label} side="right">
 						<a
@@ -162,12 +154,16 @@
 		<div class="foot">
 			{#if party}
 				<Tip label="Leave party" side="right">
-					<button class="link signout" type="button" onclick={onLeave}>
-						<Icon name="logout" size={19} />
-						<span class="hh-visually-hidden">Leave party</span>
-					</button>
+					<form method="POST" action="/api/together/leave">
+						<button class="link signout" type="submit">
+							<Icon name="logout" size={19} />
+							<span class="hh-visually-hidden">Leave party</span>
+						</button>
+					</form>
 				</Tip>
 			{:else}
+				{#if page.data.together}<JoinPartyButton variant="rail" />{/if}
+
 				<Tip label="Living-room screen" side="right">
 					<a class="link" href="/screen">
 						<Icon name="screen" size={19} />

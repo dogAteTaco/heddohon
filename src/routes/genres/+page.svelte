@@ -2,6 +2,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import SectionHeader from '#lib/components/SectionHeader.svelte';
 	import { playContainer } from '#lib/client/actions.ts';
+	import { page } from '$app/state';
 	import type { Genre } from '#lib/types.ts';
 	import type { PageData } from './$types';
 	import Rise from '#lib/components/Rise.svelte';
@@ -73,15 +74,17 @@
 									<span class="name hh-display hh-clamp-2">{genre.name}</span>
 									<span class="count hh-numeric">{counts(genre)}</span>
 								</a>
-								<button
-									class="play"
-									type="button"
-									onclick={() => playContainer('genre', genre.id)}
-									aria-label="Play {genre.name}"
-									title="Play a random selection"
-								>
-									<Icon name="play" size={13} />
-								</button>
+								{#if !page.data.party}
+									<button
+										class="play"
+										type="button"
+										onclick={() => playContainer('genre', genre.id)}
+										aria-label="Play {genre.name}"
+										title="Play a random selection"
+									>
+										<Icon name="play" size={13} />
+									</button>
+								{/if}
 							</li>
 						{/each}
 					</ul>
@@ -105,7 +108,7 @@
 										<span class="leader" aria-hidden="true"></span>
 										<span class="entry-count hh-numeric" title={counts(genre)}>{size(genre).toLocaleString()}</span>
 									</a>
-									{#if top.length === 0}
+									{#if top.length === 0 && !page.data.party}
 										<button
 											class="play small"
 											type="button"

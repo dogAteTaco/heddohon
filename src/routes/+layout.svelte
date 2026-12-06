@@ -32,6 +32,7 @@
 	import Cover from '#lib/components/Cover.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import NowPlayingPanel from '#lib/components/NowPlayingPanel.svelte';
+	import TogetherPanel from '#lib/components/TogetherPanel.svelte';
 	import PhoneDock from '#lib/components/PhoneDock.svelte';
 	import SwipeToast from '#lib/components/bits/SwipeToast.svelte';
 	import Aurora from '#lib/components/Aurora.svelte';
@@ -67,6 +68,8 @@
 	 * visitor goes on into the library.
 	 */
 	const signedIn = $derived(Boolean(data.account) && !data.isLoginPage && !data.isSharePage);
+	const partyMode = $derived(signedIn && Boolean(data.party));
+	const toastTitle = $derived(partyMode ? together.notice?.text ?? null : player.notice);
 
 	/*
 	 * The fade in when the app arrives from the login page.
@@ -89,6 +92,10 @@
 	 * back to "Albums".
 	 */
 	const tabTitle = $derived.by(() => {
+		if (partyMode && data.party?.state) {
+			const { title, artist } = data.party.state;
+			return artist ? `${title} - ${artist}` : title;
+		}
 		const song = player.current;
 		if (!song) return null;
 		return song.artist ? `${song.title} - ${song.artist}` : song.title;
@@ -109,7 +116,7 @@
 	 * they are bound before this runs.
 	 */
 	$effect(() => {
-		if (!signedIn || !primaryAudio || !secondaryAudio) return;
+		if (!signedIn || partyMode || !primaryAudio || !secondaryAudio) return;
 		// The whole call is untracked. The effect below keeps a running player's
 		// settings current, and `attach` reads player state on its way: anything
 		// read here as a dependency would detach and re-attach the player, which
@@ -137,14 +144,14 @@
 	 * so nothing it reads can detach the player above.
 	 */
 	$effect(() => {
-		if (!signedIn || !data.remoteControl) return;
+		if (!signedIn || partyMode || !data.remoteControl) return;
 		untrack(() => remote.start());
 		return () => remote.stop();
 	});
 
 	// A listen-together party this browser hosts carries on across a reload.
 	$effect(() => {
-		if (!signedIn || !data.together) return;
+		if (!signedIn || partyMode || !data.together) return;
 		untrack(() => void together.resume());
 		return () => together.stop();
 	});
@@ -153,6 +160,7 @@
 	// be playing (`engaged`, which holds across a track change), and the volume.
 	// The position goes on its own timer.
 	$effect(() => {
+		if (partyMode) return;
 		void player.current?.id;
 		void player.engaged;
 		void player.volume;
@@ -867,7 +875,8 @@
 		class:panel-arriving={panelArriving}
 		class:panel-in={panelIn}
 		class:viewport-known={player.viewportKnown}
-		class:has-song={Boolean(player.current)}
+		class:has-song={!partyMode && Boolean(player.current)}
+		class:party-mode={partyMode}
 	>
 		<!-- The room, and the aurora drifting in it when turned on; see `.aurora` in app.css. -->
 		<div class="hh-ambience" aria-hidden="true">
@@ -876,17 +885,20 @@
 			{/if}
 		</div>
 
-		<Sidebar appName={data.appName} />
-		<PhoneDock />
+		<Sidebar appName={data.appName} party={partyMode} />
+		<PhoneDock party={partyMode} />
 		<!-- The player's passing messages (a track skipped, a reconnect), as
 		     Svelte Bits' SwipeToast: it rises from the foot of the window and a
 		     swipe down or Escape puts it away. The player times them. -->
 		<SwipeToast
-			open={player.notice !== null}
-			title={player.notice}
+			open={toastTitle !== null}
+			title={toastTitle}
 			duration={0}
 			closeButton={false}
-			onClose={() => player.dismissNotice()}
+			onClose={() => {
+				if (partyMode) together.notice = null;
+				else player.dismissNotice();
+			}}
 			background="var(--bg-raised)"
 			color="var(--text-strong)"
 			className="hh-toast"
@@ -926,7 +938,13 @@
 		>
 			<div class="dock">
 				<div class="body" inert={!player.panelOpen}>
-					<NowPlayingPanel showQualityBadge={data.settings.showQualityBadge} />
+					{#if partyMode && data.party}
+						{#key data.party.url}
+							<TogetherPanel party={data.party} volumeLimit={data.volumeLimit} />
+						{/key}
+					{:else}
+						<NowPlayingPanel showQualityBadge={data.settings.showQualityBadge} />
+					{/if}
 				</div>
 
 				<!--
@@ -943,10 +961,14 @@
 					title="Show the player"
 					aria-label="Show the player"
 				>
-					<span class="grip-art">
-						<Cover coverArt={player.current?.coverArt} size={64} radius="var(--r-sm)" />
-					</span>
-					<span class="grip-title">{player.current?.title ?? 'Now playing'}</span>
+					{#if partyMode}
+						<span class="grip-art party-mark"><Icon name="people" size={18} /></span>
+					{:else}
+						<span class="grip-art">
+							<Cover coverArt={player.current?.coverArt} size={64} radius="var(--r-sm)" />
+						</span>
+					{/if}
+					<span class="grip-title">{partyMode ? 'Listening party' : player.current?.title ?? 'Now playing'}</span>
 					<Icon name="chevron-left" size={18} />
 				</button>
 			</div>
@@ -956,13 +978,13 @@
 		<PlaylistPicker />
 		<DevicesDialog />
 		{#if data.together}
-			<TogetherDialog />
+			{#if !partyMode}<TogetherDialog />{/if}
 			<Reactions reactions={together.reactions} />
 		{/if}
-		{#if data.sharing}
+		{#if data.sharing && !partyMode}
 			<ShareDialog />
 		{/if}
-		{#if data.listeners}
+		{#if data.listeners && !partyMode}
 			<ListeningNow backend={data.account.backend} username={data.account.username} />
 		{/if}
 		<SelectionBar />
@@ -1390,6 +1412,15 @@
 	.grip-art {
 		width: 100%;
 		flex: none;
+	}
+
+	.grip-art.party-mark {
+		display: grid;
+		place-items: center;
+		aspect-ratio: 1;
+		border-radius: var(--r-sm);
+		background: var(--bg-hover);
+		color: var(--accent);
 	}
 
 	/* Set down the strip, not across it: a 44px column cannot hold a horizontal

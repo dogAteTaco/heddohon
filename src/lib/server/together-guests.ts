@@ -18,6 +18,7 @@ import type { Album, Artist, Song } from '#lib/types.ts';
 import type { AddRefusal, GuestRefusal } from './together';
 
 const COOKIE = 'hh_together_guest';
+export const ACTIVE_PARTY_COOKIE = 'hh_together_party';
 /** As long as a party can last; see `PARTY_TTL_MS`. */
 const COOKIE_AGE_S = 12 * 60 * 60;
 
@@ -34,6 +35,20 @@ export function keepGuestKey(event: RequestEvent, token: string, key: string): v
 		secure: event.url.protocol === 'https:',
 		maxAge: COOKIE_AGE_S
 	});
+}
+
+export function keepActiveParty(event: RequestEvent, token: string): void {
+	event.cookies.set(ACTIVE_PARTY_COOKIE, token, {
+		path: '/',
+		httpOnly: true,
+		sameSite: 'strict',
+		secure: event.url.protocol === 'https:',
+		maxAge: COOKIE_AGE_S
+	});
+}
+
+export function forgetActiveParty(event: RequestEvent): void {
+	event.cookies.delete(ACTIVE_PARTY_COOKIE, { path: '/' });
 }
 
 export function refuseGuest(refusal: GuestRefusal | AddRefusal): never {

@@ -3,7 +3,9 @@ import type { RequestHandler } from './$types';
 import { sessionByHandle } from '#lib/server/auth.ts';
 import { backendFor, UpstreamError } from '#lib/server/backends/index.ts';
 import type { Song } from '#lib/types.ts';
-import { admit, enqueue, togetherEnabled, type AddRefusal } from '#lib/server/together.ts';
+import { admit, enqueue, enqueueMany, togetherEnabled, type AddRefusal } from '#lib/server/together.ts';
+
+const MAX_BATCH_TRACKS = 50;
 
 function refuse(refusal: AddRefusal): never {
 	if (refusal === 'unknown') error(404, 'This listening session has ended.');
@@ -25,25 +27,39 @@ export const POST: RequestHandler = async (event) => {
 	if (!togetherEnabled()) error(404, 'Not found');
 	const session = event.locals.session;
 	if (!session) error(401, 'Not signed in');
-	const body = (await event.request.json().catch(() => null)) as { songId?: unknown } | null;
-	const songId = body?.songId;
-	if (typeof songId !== 'string' || songId.length === 0 || songId.length > 255) error(400, 'songId is required');
+	const body = (await event.request.json().catch(() => null)) as { songId?: unknown; songIds?: unknown } | null;
+	const batch = body?.songIds !== undefined;
+	const requestedIds = batch ? body?.songIds : [body?.songId];
+	if (!Array.isArray(requestedIds) || requestedIds.length === 0 || requestedIds.length > MAX_BATCH_TRACKS) {
+		error(400, `Provide between 1 and ${MAX_BATCH_TRACKS} song ids.`);
+	}
+	if (requestedIds.some((id) => typeof id !== 'string' || id.length === 0 || id.length > 255)) {
+		error(400, 'Every song id must be a non-empty string of at most 255 characters.');
+	}
+	const songIds = requestedIds as string[];
 
 	const party = admit(event.params.token, session);
 	if (typeof party === 'string') refuse(party);
 
 	const host = await sessionByHandle(party.accountId, party.session);
 	if (!host) error(404, 'This listening session has ended.');
-	let song: Song | undefined;
+	let songs: Song[];
 	try {
-		[song] = await backendFor(host.account.backend).getSongs(host.credential, [songId]);
+		const found = await backendFor(host.account.backend).getSongs(host.credential, songIds);
+		const byId = new Map(found.map((song) => [song.id, song]));
+		songs = songIds.map((id) => byId.get(id)).filter((song): song is Song => song !== undefined);
 	} catch (err) {
 		if (err instanceof UpstreamError && err.kind !== 'not_found') error(502, 'The music server did not answer.');
 		if (!(err instanceof UpstreamError)) throw err;
+		songs = [];
 	}
-	if (!song) error(404, "Not in the host's library");
+	if (songs.length !== songIds.length) {
+		error(404, batch ? "One or more tracks are not in the host's library" : "Not in the host's library");
+	}
 
-	const added = enqueue(event.params.token, session, song);
+	const added = batch
+		? enqueueMany(event.params.token, session, songs)
+		: enqueue(event.params.token, session, songs[0]);
 	if (typeof added === 'string') refuse(added);
 	return json(added);
 };

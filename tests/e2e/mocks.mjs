@@ -97,6 +97,8 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 	const state = {
 		username: 'testuser',
 		password: 'testpass',
+		/** Display-name overrides by artist index for sorting and grouping tests. */
+		artistNames: new Map(),
 		/** More accounts on the same server, by name, each with its password. */
 		others: new Map([
 			['seconduser', 'secondpass'],
@@ -266,7 +268,7 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 		loginFailing: false
 	};
 
-	const name = (i) => `Artist ${String(i).padStart(4, '0')}`;
+	const name = (i) => state.artistNames.get(i) ?? `Artist ${String(i).padStart(4, '0')}`;
 	const song = (i, side) => ({
 		id: `s${i}${side}`,
 		title: state.songTitles.get(`s${i}${side}`) ?? `Song ${i}${side}`,

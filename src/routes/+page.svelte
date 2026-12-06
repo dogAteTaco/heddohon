@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { albumTitle } from '#lib/releases.ts';
 	import { onMount } from 'svelte';
+	import { page } from '$app/state';
 	import { player } from '#lib/client/player.svelte.ts';
 	import AlbumTile from '#lib/components/AlbumTile.svelte';
 	import FeaturedRelease from '#lib/components/FeaturedRelease.svelte';
+	import JoinPartyButton from '#lib/components/JoinPartyButton.svelte';
 	import MediaCard from '#lib/components/MediaCard.svelte';
 	import MediaShelf from '#lib/components/MediaShelf.svelte';
 	import OnThisDayShelf from '#lib/components/OnThisDayShelf.svelte';
@@ -11,11 +13,13 @@
 	import NewReleasesShelf from '#lib/components/NewReleasesShelf.svelte';
 	import { notices } from '#lib/client/notices.svelte.ts';
 	import SectionHeader from '#lib/components/SectionHeader.svelte';
+	import SearchBar from '#lib/components/SearchBar.svelte';
 	import TrackList from '#lib/components/TrackList.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import { avatarUrl } from '#lib/client/listeners.svelte.ts';
 	import { playContainer } from '#lib/client/actions.ts';
+	import { together } from '#lib/client/together.svelte.ts';
 	import type { Song } from '#lib/types.ts';
 	import type { RememberedAlbum } from '#lib/server/history.ts';
 	import type { PageData } from './$types';
@@ -118,6 +122,7 @@
 </svelte:head>
 
 <div class="page">
+	<SearchBar link />
 	<header class="masthead">
 		<div class="hello">
 			<!-- The account's picture, or its initial, leading to its profile page. -->
@@ -128,7 +133,10 @@
 			{/if}
 			<h1>Your library</h1>
 		</div>
-		{#if discoverSongs.length > 0}
+		{#if page.data.together && !page.data.party}
+			<JoinPartyButton variant="inline" />
+		{/if}
+		{#if discoverSongs.length > 0 && !page.data.party}
 			<button class="hh-button shuffle" onclick={() => player.playShuffled(discoverSongs)}>
 				<Icon name="shuffle" size={16} />
 				Shuffle something
@@ -229,26 +237,39 @@
 			<section>
 				<SectionHeader title="Something different">
 					{#snippet actions()}
-						<button
-							class="hh-button hh-button--primary discover-action"
-							type="button"
-							onclick={() => void player.playNow(discoverSongs)}
-							aria-label="Play all shown songs"
-							title="Play all shown songs"
-						>
-							<Icon name="play" size={16} />
-							<span class="discover-action-label">Play all</span>
-						</button>
-						<button
-							class="hh-button discover-action"
-							type="button"
-							onclick={() => player.addToQueue(discoverSongs)}
-							aria-label="Add all shown songs to queue"
-							title="Add all shown songs to queue"
-						>
-							<Icon name="queue" size={16} />
-							<span class="discover-action-label">Add to queue</span>
-						</button>
+						{#if !page.data.party}
+							<button
+								class="hh-button hh-button--primary discover-action"
+								type="button"
+								onclick={() => void player.playNow(discoverSongs)}
+								aria-label="Play all shown songs"
+								title="Play all shown songs"
+							>
+								<Icon name="play" size={16} />
+								<span class="discover-action-label">Play all</span>
+							</button>
+							<button
+								class="hh-button discover-action"
+								type="button"
+								onclick={() => player.addToQueue(discoverSongs)}
+								aria-label="Add all shown songs to queue"
+								title="Add all shown songs to queue"
+							>
+								<Icon name="queue" size={16} />
+								<span class="discover-action-label">Add to queue</span>
+							</button>
+						{:else if page.data.party.access === 'add'}
+							<button
+								class="hh-button hh-button--primary discover-action"
+								type="button"
+								onclick={() => void together.addMany(discoverSongs)}
+								aria-label="Add all shown songs to the party queue"
+								title="Add all shown songs to the party queue"
+							>
+								<Icon name="queue" size={16} />
+								<span class="discover-action-label">Add to party</span>
+							</button>
+						{/if}
 						<button
 							class="hh-button discover-action"
 							type="button"

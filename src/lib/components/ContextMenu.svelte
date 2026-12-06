@@ -232,6 +232,39 @@
 
 	const items = $derived.by((): Item[] => {
 		if (!subject) return [];
+		const party = page.data.party;
+		if (party) {
+			if (party.access !== 'add') return [];
+			if (subject.kind === 'selection') {
+				const songs = selection.songs().filter((song) => !song.live);
+				return songs.length > 0
+					? [{ kind: 'action', label: 'Add selection to party queue', icon: 'queue', run: () => together.addMany(songs) }]
+					: [];
+			}
+			if (subject.kind === 'song') {
+				return subject.song.live
+					? []
+					: [{ kind: 'action', label: 'Add to party queue', icon: 'queue', run: () => together.add(subject.song) }];
+			}
+			if (subject.kind === 'artist') {
+				return [
+					{
+						kind: 'action',
+						label: 'Add artist to party queue',
+						icon: 'queue',
+						run: () => withTracks('artist', subject.artist.id, (songs) => together.addMany(songs))
+					}
+				];
+			}
+			return [
+				{
+					kind: 'action',
+					label: 'Add album to party queue',
+					icon: 'queue',
+					run: () => withTracks('album', subject.album.id, (songs) => together.addMany(songs))
+				}
+			];
+		}
 		const sharing = page.data.sharing === true;
 		const here = page.url.pathname;
 		const list: Item[] = [];

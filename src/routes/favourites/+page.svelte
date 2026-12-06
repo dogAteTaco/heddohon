@@ -12,6 +12,7 @@
 	import Busy from '#lib/components/Busy.svelte';
 	import { playContainer } from '#lib/client/actions.ts';
 	import { player } from '#lib/client/player.svelte.ts';
+	import { together } from '#lib/client/together.svelte.ts';
 	import type { PageData } from './$types';
 	import type { FavouritesView } from './+page.server.ts';
 
@@ -109,10 +110,17 @@
 	<SectionHeader title="Favourites">
 		{#snippet actions()}
 			{#if pageSongs.length > 0}
-				<button class="hh-button hh-button--primary" onclick={() => player.playNow(pageSongs)}>
-					<Icon name="play" size={16} />
-					Play these
-				</button>
+				{#if !pageState.data.party}
+					<button class="hh-button hh-button--primary" onclick={() => player.playNow(pageSongs)}>
+						<Icon name="play" size={16} />
+						Play these
+					</button>
+				{:else if pageState.data.party.access === 'add'}
+					<button class="hh-button hh-button--primary" onclick={() => void together.addMany(pageSongs)}>
+						<Icon name="queue" size={16} />
+						Add these to party queue
+					</button>
+				{/if}
 			{/if}
 		{/snippet}
 	</SectionHeader>

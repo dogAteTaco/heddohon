@@ -5,6 +5,7 @@
 	import MediaGrid from '#lib/components/MediaGrid.svelte';
 	import Pager from '#lib/components/Pager.svelte';
 	import { playContainer, queueContainer } from '#lib/client/actions.ts';
+	import { page } from '$app/state';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -47,26 +48,28 @@
 					.join(' · ')}
 			</p>
 		</div>
-		<div class="actions">
-			<button
-				class="hh-button hh-button--primary"
-				onclick={() => playContainer('genre', genre.id)}
-				aria-label="Play a random selection"
-				title="Play a random selection"
-			>
-				<Icon name="shuffle" size={16} />
-				<span class="label">Play</span>
-			</button>
-			<button
-				class="hh-button"
-				onclick={() => queueContainer('genre', genre.id)}
-				aria-label="Add a random selection to the queue"
-				title="Add a random selection to the queue"
-			>
-				<Icon name="queue" size={16} />
-				<span class="label">Queue</span>
-			</button>
-		</div>
+		{#if !page.data.party}
+			<div class="actions">
+				<button
+					class="hh-button hh-button--primary"
+					onclick={() => playContainer('genre', genre.id)}
+					aria-label="Play a random selection"
+					title="Play a random selection"
+				>
+					<Icon name="shuffle" size={16} />
+					<span class="label">Play</span>
+				</button>
+				<button
+					class="hh-button"
+					onclick={() => queueContainer('genre', genre.id)}
+					aria-label="Add a random selection to the queue"
+					title="Add a random selection to the queue"
+				>
+					<Icon name="queue" size={16} />
+					<span class="label">Queue</span>
+				</button>
+			</div>
+		{/if}
 	</header>
 
 	{#if artists.length > 1}

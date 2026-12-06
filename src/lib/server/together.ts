@@ -92,8 +92,14 @@ export const ACCESS_MODES: readonly PartyAccessMode[] = ['listen', 'add'];
 export interface QueueRow {
 	/** The addition's id, or null for a track the host queued. */
 	entry: string | null;
+	songId: string;
 	title: string;
 	artist: string | null;
+	album?: string | null;
+	artistId?: string | null;
+	albumId?: string | null;
+	coverArt?: string | null;
+	duration?: number;
 	by: MemberView | null;
 }
 
@@ -102,6 +108,11 @@ export interface UpcomingReport {
 	songId: string;
 	title: string;
 	artist: string | null;
+	album?: string | null;
+	artistId?: string | null;
+	albumId?: string | null;
+	coverArt?: string | null;
+	duration?: number;
 }
 
 /** An addition as the host's browser is sent it, to put in its queue. */
@@ -160,6 +171,7 @@ interface Party {
 	token: string;
 	digest: string;
 	accountId: string;
+	hostName: string;
 	/** The host's session; see `sessionHandle`. */
 	session: string;
 	backend: AuthenticatedSession['account']['backend'];
@@ -250,8 +262,14 @@ function announceMembers(party: Party): void {
 
 const rowOf = (addition: Addition): QueueRow => ({
 	entry: addition.id,
+	songId: addition.song.id,
 	title: addition.song.title,
 	artist: addition.song.artist,
+	album: addition.song.album,
+	artistId: addition.song.artistId,
+	albumId: addition.song.albumId,
+	coverArt: addition.song.coverArt,
+	duration: addition.song.duration,
 	by: { id: addition.by.id, name: addition.by.name }
 });
 
@@ -325,6 +343,7 @@ export function startParty(session: AuthenticatedSession): PartyView | null {
 		token,
 		digest: shareDigest(`jam:${token}`),
 		accountId: session.account.id,
+		hostName: session.account.username,
 		session: session.handle,
 		backend: session.account.backend,
 		createdAt: Date.now(),
@@ -338,8 +357,8 @@ export function startParty(session: AuthenticatedSession): PartyView | null {
 		applied: 0,
 		upcoming: [],
 		upcomingTotal: 0,
-		// Nothing is added until the host says so in the dialog.
-		access: 'listen'
+		// New parties let members add tracks; the host can switch to listen-only.
+		access: 'add'
 	};
 	byDigest.set(party.digest, party);
 	bySession.set(party.session, party);
@@ -415,7 +434,20 @@ export function reportQueue(
 	party.additions = party.additions.filter((addition) => addition.seq > party.applied || kept.has(addition));
 	party.upcoming = upcoming.slice(0, QUEUE_SHOWN).map((track, i) => {
 		const addition = found[i];
-		return addition ? rowOf(addition) : { entry: null, title: track.title, artist: track.artist, by: null };
+		return addition
+			? rowOf(addition)
+			: {
+					entry: null,
+					songId: track.songId,
+					title: track.title,
+					artist: track.artist,
+					album: track.album,
+					artistId: track.artistId,
+					albumId: track.albumId,
+					coverArt: track.coverArt,
+					duration: track.duration,
+					by: null
+				};
 	});
 	party.upcomingTotal = upcoming.length;
 	announceQueue(party);
@@ -452,6 +484,58 @@ export interface PartyAccess {
 	queue: QueueRow[];
 	queueTotal: number;
 	access: PartyAccessMode;
+}
+
+export interface PartyModeView {
+	url: string;
+	state: PartyState | null;
+	queue: QueueRow[];
+	queueTotal: number;
+	access: PartyAccessMode;
+}
+
+/** A live party visible to an account on the same music backend. */
+export interface LivePartyView {
+	url: string;
+	hostName: string;
+	listeners: number;
+}
+
+/** Live parties the account may join, without exposing host session details. */
+export function livePartiesFor(viewer: AuthenticatedSession): LivePartyView[] {
+	const parties: LivePartyView[] = [];
+	for (const candidate of byDigest.values()) {
+		const party = live(candidate);
+		if (
+			!party ||
+			party.backend !== viewer.account.backend ||
+			party.accountId === viewer.account.id ||
+			party.members.has(viewer.account.id) ||
+			party.removed.has(viewer.account.id)
+		) {
+			continue;
+		}
+		parties.push({
+			url: `/together/${encodeURIComponent(party.token)}`,
+			hostName: party.hostName,
+			listeners: party.listeners.size
+		});
+	}
+	return parties.sort((a, b) => a.hostName.localeCompare(b.hostName));
+}
+
+/** The signed-in member's active party, for the normal app shell. */
+export function memberParty(token: string, viewer: AuthenticatedSession): PartyModeView | null {
+	const party = behind(token);
+	if (!party || !memberOf(party, viewer)) return null;
+	const { queue, total } = queueView(party);
+	return {
+		url: `/together/${encodeURIComponent(party.token)}`,
+		state: party.state,
+		queue,
+		queueTotal: total,
+		access: party.access
+	};
 }
 
 /**
@@ -706,6 +790,15 @@ export function enqueue(token: string, viewer: AuthenticatedSession, song: Song)
 	return enqueueFor(party, member, song);
 }
 
+/** Adds one bounded batch from a member after one admission check. */
+export function enqueueMany(token: string, viewer: AuthenticatedSession, songs: Song[]): { entries: string[] } | AddRefusal {
+	const party = behind(token);
+	if (!party) return 'unknown';
+	const member = memberOf(party, viewer);
+	if (!member) return 'not_member';
+	return enqueueManyFor(party, member, songs);
+}
+
 function enqueueFor(party: Party, member: Member, song: Song): { entry: string } | AddRefusal {
 	if (party.access !== 'add') return 'closed';
 	const full = room(party, member);
@@ -715,6 +808,18 @@ function enqueueFor(party: Party, member: Member, song: Song): { entry: string }
 	toHost(party, 'add', eventOf(addition));
 	announceQueue(party);
 	return { entry: addition.id };
+}
+
+function enqueueManyFor(party: Party, member: Member, songs: Song[]): { entries: string[] } | AddRefusal {
+	if (songs.length === 0) return { entries: [] };
+	if (party.access !== 'add') return 'closed';
+	if (party.additions.length + songs.length > MAX_ADDED) return 'party_full';
+	if (party.additions.filter((addition) => addition.by === member).length + songs.length > MAX_ADDED_PER_MEMBER) return 'member_full';
+	const additions = songs.map((song): Addition => ({ id: randomUUID(), seq: ++party.seq, song, by: member, withdrawn: false }));
+	party.additions.push(...additions);
+	for (const addition of additions) toHost(party, 'add', eventOf(addition));
+	announceQueue(party);
+	return { entries: additions.map((addition) => addition.id) };
 }
 
 /**

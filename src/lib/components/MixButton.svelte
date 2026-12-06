@@ -9,6 +9,7 @@
 	 * it was. The label is a live region, for a screen reader.
 	 */
 	import { playInstantMix } from '#lib/client/actions.ts';
+	import { page } from '$app/state';
 	import type { MixSeed } from '#lib/types.ts';
 	import Icon from './Icon.svelte';
 
@@ -59,18 +60,20 @@
 	);
 </script>
 
-<button
-	class={variant === 'button' ? 'hh-button mix' : 'mix inline'}
-	class:quiet={status === 'empty' || status === 'failed'}
-	class:talking={status !== 'idle'}
-	type="button"
-	onclick={start}
-	aria-busy={status === 'busy'}
-	title={title ?? label}
->
-	<Icon name="radio" size={16} />
-	<span class="label" aria-live="polite">{text}</span>
-</button>
+{#if !page.data.party}
+	<button
+		class={variant === 'button' ? 'hh-button mix' : 'mix inline'}
+		class:quiet={status === 'empty' || status === 'failed'}
+		class:talking={status !== 'idle'}
+		type="button"
+		onclick={start}
+		aria-busy={status === 'busy'}
+		title={title ?? label}
+	>
+		<Icon name="radio" size={16} />
+		<span class="label" aria-live="polite">{text}</span>
+	</button>
+{/if}
 
 <style>
 	.mix {

@@ -43,6 +43,29 @@ describe('the artists page', () => {
 	});
 });
 
+describe('the Something different section', () => {
+	test('plays its songs and adds them all to the queue', async (t) => {
+		playable(t);
+		const { page, problems } = await watchedPage();
+		try {
+			await page.goto(app.url + '/', { waitUntil: 'networkidle' });
+			const section = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Something different' }) });
+
+			await section.getByRole('button', { name: 'Play all shown songs' }).click();
+			await page.waitForFunction(
+				() => document.querySelector('aside.panel button[aria-label="Queue"] .count')?.textContent === '2'
+			);
+			await section.getByRole('button', { name: 'Add all shown songs to queue' }).click();
+			await page.waitForFunction(
+				() => document.querySelector('aside.panel button[aria-label="Queue"] .count')?.textContent === '4'
+			);
+		} finally {
+			await page.close();
+		}
+		assert.deepEqual(problems, []);
+	});
+});
+
 describe('the tint on the rail and the player', () => {
 	/*
 	 * Each surface cross-fades two washes. When the one on screen was hidden

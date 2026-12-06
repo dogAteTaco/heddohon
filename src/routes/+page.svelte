@@ -230,15 +230,36 @@
 				<SectionHeader title="Something different">
 					{#snippet actions()}
 						<button
-							class="hh-button"
+							class="hh-button hh-button--primary discover-action"
+							type="button"
+							onclick={() => void player.playNow(discoverSongs)}
+							aria-label="Play all shown songs"
+							title="Play all shown songs"
+						>
+							<Icon name="play" size={16} />
+							<span class="discover-action-label">Play all</span>
+						</button>
+						<button
+							class="hh-button discover-action"
+							type="button"
+							onclick={() => player.addToQueue(discoverSongs)}
+							aria-label="Add all shown songs to queue"
+							title="Add all shown songs to queue"
+						>
+							<Icon name="queue" size={16} />
+							<span class="discover-action-label">Add to queue</span>
+						</button>
+						<button
+							class="hh-button discover-action"
 							type="button"
 							onclick={() => void refreshDiscover()}
 							disabled={refreshingDiscover}
 							aria-busy={refreshingDiscover}
 							aria-label="Refresh random songs"
+							title="Refresh random songs"
 						>
 							<Icon name="shuffle" size={16} />
-							{refreshingDiscover ? 'Refreshing…' : 'Refresh'}
+							<span class="discover-action-label">{refreshingDiscover ? 'Refreshing…' : 'Refresh'}</span>
 						</button>
 					{/snippet}
 				</SectionHeader>
@@ -392,6 +413,23 @@
 		justify-items: center;
 		border: 1px solid var(--border-hairline);
 		border-radius: var(--r-lg);
+	}
+
+	@media (max-width: 36rem) {
+		.discover-action {
+			width: 2.75rem;
+			height: 2.75rem;
+			padding: 0;
+		}
+
+		.discover-action-label {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
 	}
 
 </style>

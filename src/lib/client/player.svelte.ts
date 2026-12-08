@@ -1861,7 +1861,15 @@ class Player {
 		// arriving with every navigation re-ran it, its teardown detached the
 		// player, and every page change stopped the music.
 		untrack(() => {
-			const value = (this.muted ? 0 : this.volume) * this.volumeLimit * this.#sleepGain();
+			const curved = (v: number) => v ** 3;
+
+			// Or a true dB mapping with a floor
+			const fromSlider = (v: number, floorDb = -60) =>
+				v <= 0 ? 0 : 10 ** ((floorDb * (1 - v)) / 20);
+
+
+			const value = (this.muted ? 0 : curved(this.volume)) * this.volumeLimit * this.#sleepGain();
+			
 			const chain = this.#chain;
 			if (chain) {
 				// Through the graph the elements play at full `volume`, and the level

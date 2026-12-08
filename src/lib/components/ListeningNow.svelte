@@ -19,6 +19,7 @@
 	import Avatar from './Avatar.svelte';
 	import Cover from './Cover.svelte';
 	import Icon from './Icon.svelte';
+	import OverflowText from './OverflowText.svelte';
 	import Switch from './Switch.svelte';
 
 	let { backend, username }: { backend: BackendKind; username: string } = $props();
@@ -152,10 +153,10 @@
 						</span>
 
 						<div class="text">
-							<span class="name hh-truncate">{listener.name}</span>
-							<span class="title hh-truncate">{listener.title}</span>
-							<span class="artist hh-truncate hh-muted">
-								{listener.artist ?? 'Unknown artist'}{here ? '' : ' · on the other music server'}
+							<span class="name"><OverflowText text={listener.name} /></span>
+							<span class="title"><OverflowText text={listener.title} /></span>
+							<span class="artist hh-muted">
+								<OverflowText text="{listener.artist ?? 'Unknown artist'}{here ? '' : ' · on the other music server'}" />
 							</span>
 						</div>
 
@@ -474,6 +475,10 @@
 
 	.text {
 		display: grid;
+		min-width: 0;
+	}
+
+	.text > span {
 		min-width: 0;
 	}
 

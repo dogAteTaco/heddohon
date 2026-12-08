@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { page } from '$app/state';
+	import { fetchTracks } from '#lib/client/actions.ts';
+	import { together } from '#lib/client/together.svelte.ts';
 	import { albumTitle } from '#lib/releases.ts';
 	import { contextMenu } from '#lib/client/context-menu.svelte.ts';
 	/**
@@ -18,6 +21,16 @@
 	const facts = $derived(
 		[album.genre, album.songCount ? `${album.songCount} tracks` : null].filter(Boolean) as string[]
 	);
+	const partyCanAdd = $derived(page.data.party?.access === 'add');
+
+	async function action() {
+		if (!page.data.party) {
+			onplay();
+			return;
+		}
+		if (!partyCanAdd) return;
+		await together.addMany(await fetchTracks('album', album.id));
+	}
 </script>
 
 <!-- Measured by the space it is given: the home page may set it beside a
@@ -60,10 +73,12 @@
 				</p>
 			{/if}
 
-			<button class="hh-button hh-button--primary play" onclick={onplay}>
-				<Icon name="play" size={16} />
-				Play release
-			</button>
+			{#if !page.data.party || partyCanAdd}
+				<button class="hh-button hh-button--primary play" onclick={() => void action()}>
+					<Icon name={page.data.party ? 'queue' : 'play'} size={16} />
+					{page.data.party ? 'Add release to party queue' : 'Play release'}
+				</button>
+			{/if}
 		</div>
 	</section>
 </div>

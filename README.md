@@ -27,8 +27,8 @@ server. The music server needs no public address.
 
 **Listen together, like a Spotify Jam.** Send a link, and everyone who opens it
 hears what you play, as you play it, in their own browser and without an
-account. Friends with an account on your music server can add tracks to the
-shared queue.
+account. When the host allows additions, joined participants can add tracks,
+reorder the upcoming queue and skip songs.
 
 **Share a song, an album or a playlist with anyone.** The link plays the
 original file without an account, until it expires or you withdraw it.

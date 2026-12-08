@@ -16,7 +16,7 @@
  * This module also knows whether the account has joined someone else's party
  * as a member, for "Add to listen together" on a track.
  */
-import type { AdditionEvent, MemberView, PartyAccessMode, PartyView } from '#lib/server/together.ts';
+import type { AdditionEvent, MemberView, PartyAccessMode, PartyControl, PartyView } from '#lib/server/together.ts';
 import type { Song } from '#lib/types.ts';
 import { player } from './player.svelte';
 
@@ -89,6 +89,17 @@ class Together {
 		const body = response?.ok ? ((await response.json()) as { party: PartyView | null; joined: { url: string } | null }) : null;
 		this.joined = body?.joined ?? null;
 		if (body?.party) this.#attach(body.party);
+	}
+
+	/** Refreshes this account's joined-party URL for add actions in the app shell. */
+	async refreshJoined(): Promise<boolean> {
+		const response = await fetch('/api/together').catch(() => null);
+		if (!response?.ok) {
+			this.joined = null;
+			return false;
+		}
+		this.joined = ((await response.json()) as { joined: { url: string } | null }).joined ?? null;
+		return this.joined !== null;
 	}
 
 	/**
@@ -184,6 +195,26 @@ class Together {
 		}
 	}
 
+	/** Adds a bounded batch of tracks from a container or multi-selection. */
+	async addMany(songs: Song[]) {
+		const joined = this.joined;
+		if (!joined || songs.length === 0) return;
+		const tracks = songs.slice(0, 50);
+		const response = await fetch(`${joined.url}/queue`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ songIds: tracks.map((song) => song.id) })
+		}).catch(() => null);
+		if (response?.ok) {
+			const { entries } = (await response.json()) as { entries: string[] };
+			const limitNote = songs.length > tracks.length ? ` (first ${tracks.length} only)` : '';
+			this.#say(`Added ${entries.length} ${entries.length === 1 ? 'track' : 'tracks'} to listen together${limitNote}.`, false);
+		} else {
+			this.#say((await response?.json().catch(() => null))?.message ?? 'The tracks could not be added.', true);
+			if (response?.status === 404 || response?.status === 403) this.#look();
+		}
+	}
+
 	#say(text: string, failed: boolean) {
 		if (this.#noticeTimer) clearTimeout(this.#noticeTimer);
 		this.notice = { text, failed };
@@ -229,6 +260,41 @@ class Together {
 			this.#then(async () => {
 				this.#drop(entry);
 				await this.#reportQueue();
+			});
+		});
+		source.addEventListener('control', (event) => {
+			const { id, command } = data(event) as { id: string; command: PartyControl };
+			this.#then(async () => {
+				const upcoming = player.queue.slice(player.index + 1, player.index + 1 + QUEUE_SHOWN);
+				const matches = player.current?.id === command.songId &&
+					upcoming.length === command.queue.length &&
+					upcoming.every((song, i) => song.id === command.queue[i]);
+				let applied = false;
+				if (matches) {
+					if (command.action === 'move') {
+						player.move(player.index + 1 + command.from, player.index + 1 + command.to);
+						applied = true;
+					} else if (command.action === 'skip') {
+						applied = upcoming.length > 0;
+						if (applied) await player.next();
+					} else if (command.action === 'play') {
+						await player.play();
+						applied = true;
+					} else if (command.action === 'pause') {
+						player.pause();
+						applied = true;
+					}
+					if (applied) {
+						this.#report();
+						await this.#reportQueue();
+					}
+				}
+				const response = await fetch('/api/together/control', {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ id, applied })
+				});
+				if (!response.ok) console.error('Could not acknowledge listening party control.');
 			});
 		});
 		this.#last = null;
@@ -292,7 +358,20 @@ class Together {
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({
 				applied: this.#applied,
-				upcoming: upcoming.map((song, i) => (i < QUEUE_SHOWN ? { songId: song.id, title: song.title, artist: song.artist } : { songId: song.id }))
+				upcoming: upcoming.map((song, i) =>
+					i < QUEUE_SHOWN
+						? {
+								songId: song.id,
+								title: song.title,
+								artist: song.artist,
+								album: song.album,
+								artistId: song.artistId,
+								albumId: song.albumId,
+								coverArt: song.coverArt,
+								duration: song.duration
+							}
+						: { songId: song.id }
+				)
 			})
 		}).catch(() => null);
 		if (!response?.ok) {

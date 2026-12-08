@@ -108,7 +108,7 @@ describe('the menu on a right click', () => {
 		assert.deepEqual(problems, []);
 	});
 
-	test('a song menu blacklists the track, and an album cover menu blacklists its artist', async () => {
+	test('song and album menus blacklist their subjects and an album cover menu can blacklist its artist', async () => {
 		subsonic.state.blacklisted.clear();
 		subsonic.state.blacklistCalls.length = 0;
 		const { page, problems } = await watchedPage();
@@ -118,26 +118,66 @@ describe('the menu on a right click', () => {
 			await track.locator('.title').click({ button: 'right' });
 			await item(page, 'Blacklist song').click();
 			await page.waitForFunction(() => document.querySelector('[role="menu"]') === null);
-			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), { method: 'blacklist', id: 's17a', artistId: null });
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), {
+				method: 'blacklist',
+				id: 's17a',
+				artistId: null,
+				albumId: null
+			});
 
 			await track.locator('.title').click({ button: 'right' });
 			await item(page, 'Remove song from blacklist').click();
 			await page.waitForFunction(() => document.querySelector('[role="menu"]') === null);
-			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), { method: 'unblacklist', id: 's17a', artistId: null });
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), {
+				method: 'unblacklist',
+				id: 's17a',
+				artistId: null,
+				albumId: null
+			});
 
 			await page.goto(app.url + '/artists/ar17', { waitUntil: 'networkidle' });
 			const albumCover = page.locator('a[href="/albums/al17"]').first();
 			await albumCover.click({ button: 'right' });
+			await item(page, 'Blacklist album').click();
+			await page.waitForFunction(() => document.querySelector('[role="menu"]') === null);
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), {
+				method: 'blacklist',
+				id: null,
+				artistId: null,
+				albumId: 'al17'
+			});
+
+			await albumCover.click({ button: 'right' });
+			await item(page, 'Remove album from blacklist').click();
+			await page.waitForFunction(() => document.querySelector('[role="menu"]') === null);
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), {
+				method: 'unblacklist',
+				id: null,
+				artistId: null,
+				albumId: 'al17'
+			});
+
+			await albumCover.click({ button: 'right' });
 			await item(page, 'Blacklist artist').waitFor();
 			await item(page, 'Blacklist artist').click();
 			await page.waitForFunction(() => document.querySelector('[role="menu"]') === null);
-			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), { method: 'blacklist', id: null, artistId: 'ar17' });
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), {
+				method: 'blacklist',
+				id: null,
+				artistId: 'ar17',
+				albumId: null
+			});
 
 			await albumCover.click({ button: 'right' });
 			await item(page, 'Remove artist from blacklist').waitFor();
 			await item(page, 'Remove artist from blacklist').click();
 			await page.waitForFunction(() => document.querySelector('[role="menu"]') === null);
-			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), { method: 'unblacklist', id: null, artistId: 'ar17' });
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), {
+				method: 'unblacklist',
+				id: null,
+				artistId: 'ar17',
+				albumId: null
+			});
 		} finally {
 			subsonic.state.blacklisted.clear();
 			subsonic.state.blacklistCalls.length = 0;
@@ -310,8 +350,8 @@ describe('the menu on a right click', () => {
 	test('the lines of the lyrics are centred in the player', async () => {
 		subsonic.state.audio = { type: 'audio/wav', body: silentWav(30) };
 		subsonic.state.lyrics.set('s1a', [
-			{ start: 0, value: 'A first line' },
-			{ start: 20_000, value: 'A second line, long enough that it is broken over two lines in a column this narrow' }
+			{ start: 0, value: 'A <i>first</i> line <script>alert(1)</script>' },
+			{ start: 20_000, value: 'A <b>second</b> line, long enough that it is broken over two lines in a column this narrow' }
 		]);
 		const { page, problems } = await watchedPage();
 		try {
@@ -321,6 +361,9 @@ describe('the menu on a right click', () => {
 			await page.locator('aside.panel button[aria-label="Lyrics"]').click();
 			const line = page.locator('aside.panel .line', { hasText: 'A first line' });
 			await line.waitFor();
+			assert.equal(await line.locator('i').evaluate((el) => getComputedStyle(el).fontStyle), 'italic');
+			assert.equal(await line.locator('script').count(), 0, 'unrecognized markup was inserted into the page');
+			assert.match(await line.textContent(), /<script>alert\(1\)<\/script>/, 'unrecognized markup was not escaped as text');
 			assert.equal(await line.evaluate((el) => getComputedStyle(el).textAlign), 'center');
 			// The words are in the middle of the column, to a pixel or two.
 			const offset = await line.evaluate((el) => {
@@ -540,7 +583,7 @@ describe('the first-run setup page', () => {
 			assert.ok(code, fresh.output());
 			await page.goto(fresh.url + '/', { waitUntil: 'networkidle' });
 			assert.equal(new URL(page.url()).pathname, '/setup');
-			assert.equal(await page.locator('html').getAttribute('data-theme'), 'terminal');
+			assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
 
 			await page.getByLabel('Setup code').fill('AAAAA-AAAAA-AAAAA-AAAAA');
 			await page.getByRole('button', { name: 'Continue' }).click();

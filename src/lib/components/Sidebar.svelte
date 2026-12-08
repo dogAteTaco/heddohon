@@ -3,26 +3,47 @@
 	import { navigating, page } from '$app/state';
 	import { untrack } from 'svelte';
 	import Icon from './Icon.svelte';
+	import JoinPartyButton from './JoinPartyButton.svelte';
 	import Logo from './Logo.svelte';
 	import Tip from './Tip.svelte';
 
-	let { appName }: { appName: string } = $props();
+	let {
+		appName,
+		party
+	}: { appName: string; party?: boolean } = $props();
 
-	const LINKS = $derived([
-		{ href: '/', label: 'Home', icon: 'home' as const, exact: true },
-		{ href: '/albums', label: 'Albums', icon: 'album' as const, exact: false },
-		{ href: '/artists', label: 'Artists', icon: 'artist' as const, exact: false },
-		{ href: '/genres', label: 'Genres', icon: 'genre' as const, exact: false },
-		{ href: '/playlists', label: 'Playlists', icon: 'playlist' as const, exact: false },
-		// Unless the deployment has switched the folder view off (`HEDDOHON_FOLDERS`).
-		...(page.data.folders === false ? [] : [{ href: '/folders', label: 'Folders', icon: 'folder' as const, exact: false }]),
-		// Where the music server keeps stations; see `radio.ts`.
-		...(page.data.radio ? [{ href: '/radio', label: 'Radio', icon: 'radio' as const, exact: false }] : []),
-		{ href: '/history', label: 'History', icon: 'history' as const, exact: false, also: '/stats' },
-		{ href: '/favourites', label: 'Favourites', icon: 'heart' as const, exact: false },
-		...(page.data.profiles ? [{ href: '/people', label: 'People', icon: 'people' as const, exact: false }] : []),
-		{ href: '/search', label: 'Search', icon: 'search' as const, exact: false }
-	]);
+	type Link = {
+		href: string;
+		label: string;
+		icon: 'home' | 'album' | 'artist' | 'genre' | 'playlist' | 'folder' | 'radio' | 'history' | 'heart' | 'people' | 'search' | 'queue';
+		exact?: boolean;
+		also?: string;
+		view?: string;
+	};
+
+	const LINKS = $derived<Link[]>(
+		party
+			? [
+					{ href: '/', label: 'Home', icon: 'home' as const, exact: true },
+					{ href: '/albums', label: 'Albums', icon: 'album' as const, exact: false },
+					{ href: '/artists', label: 'Artists', icon: 'artist' as const, exact: false },
+					{ href: '/genres', label: 'Genres', icon: 'genre' as const, exact: false }
+				]
+			: [
+					{ href: '/', label: 'Home', icon: 'home' as const, exact: true },
+					{ href: '/albums', label: 'Albums', icon: 'album' as const, exact: false },
+					{ href: '/artists', label: 'Artists', icon: 'artist' as const, exact: false },
+					{ href: '/genres', label: 'Genres', icon: 'genre' as const, exact: false },
+					{ href: '/playlists', label: 'Playlists', icon: 'playlist' as const, exact: false },
+					// Unless the deployment has switched the folder view off (`HEDDOHON_FOLDERS`).
+					...(page.data.folders === false ? [] : [{ href: '/folders', label: 'Folders', icon: 'folder' as const, exact: false }]),
+					// Where the music server keeps stations; see `radio.ts`.
+					...(page.data.radio ? [{ href: '/radio', label: 'Radio', icon: 'radio' as const, exact: false }] : []),
+					{ href: '/history', label: 'History', icon: 'history' as const, exact: false, also: '/stats' },
+					{ href: '/favourites', label: 'Favourites', icon: 'heart' as const, exact: false },
+					...(page.data.profiles ? [{ href: '/people', label: 'People', icon: 'people' as const, exact: false }] : [])
+				]
+	);
 
 	/*
 	 * Where the rail points: the page being opened while it loads, then that
@@ -30,7 +51,8 @@
 	 * data, and on a slow one sat for 46 frames and then jumped. An abandoned
 	 * navigation clears `navigating`, and it goes back.
 	 */
-	const path = $derived(navigating.to?.url.pathname ?? page.url.pathname);
+	const currentUrl = $derived(navigating.to?.url ?? page.url);
+	const path = $derived(currentUrl.pathname);
 
 	// `also` is a second page the entry stands for, and the pages under it:
 	// History is Recently played, Your listening and the recap, which are tabs
@@ -55,7 +77,7 @@
 	let marker = $state<{ y: number } | null>(null);
 	let measured = $state(false);
 	let settled = $state(false);
-	const activeIndex = $derived(LINKS.findIndex((link) => isActive(link.href, link.exact, link.also)));
+	const activeIndex = $derived(LINKS.findIndex((link) => isActive(link.href, link.exact ?? false, link.also)));
 
 	function place() {
 		const anchor = activeIndex >= 0 ? anchors[activeIndex] : null;
@@ -95,7 +117,7 @@
 	label takes the accessible name with it, leaving the primary navigation as
 	unnamed links. `title` gives a pointer the same word on hover.
 -->
-<nav class="rail hh-glass hh-tint-morph hh-float" class:measured aria-label="Primary">
+<nav class="rail hh-glass hh-tint-morph hh-float" class:measured aria-label={party ? 'Listening party navigation' : 'Primary'}>
 	<Tip group>
 		<a class="brand" href="/" title={appName}>
 			<span class="mark" aria-hidden="true"><Logo size={19} /></span>
@@ -111,7 +133,7 @@
 				style:--marker-y="{marker?.y ?? 0}px"
 			></li>
 			{#each LINKS as link, index (link.href)}
-				{@const active = isActive(link.href, link.exact, link.also)}
+				{@const active = isActive(link.href, link.exact ?? false, link.also)}
 				<li>
 					<Tip label={link.label} side="right">
 						<a
@@ -130,36 +152,49 @@
 		</ul>
 
 		<div class="foot">
-			<Tip label="Living-room screen" side="right">
-				<a class="link" href="/screen">
-					<Icon name="screen" size={19} />
-					<span class="hh-visually-hidden">Living-room screen</span>
-				</a>
-			</Tip>
-
-			<Tip label="Settings" side="right">
-				<a
-					class="link"
-					class:active={isActive('/settings', false)}
-					href="/settings"
-					aria-current={isActive('/settings', false) ? 'page' : undefined}
-				>
-					<Icon name="settings" size={19} />
-					<span class="hh-visually-hidden">Settings{notices.features.length > 0 ? ', features to look at' : notices.analysisStopped ? ', sound analysis stopped' : ''}</span>
-					{#if notices.any}<span class="dot" aria-hidden="true"></span>{/if}
-				</a>
-			</Tip>
-
-			<!-- Styled as one of the rail's links: it is in the same column, and gets
-			     their collapse-to-icon behaviour at narrow widths. -->
-			<form method="POST" action="/logout">
-				<Tip label="Sign out" side="right">
-					<button class="link signout" type="submit">
-						<Icon name="logout" size={19} />
-						<span class="hh-visually-hidden">Sign out</span>
-					</button>
+			{#if party}
+				<Tip label="Leave party" side="right">
+					<form method="POST" action="/api/together/leave">
+						<button class="link signout" type="submit">
+							<Icon name="logout" size={19} />
+							<span class="hh-visually-hidden">Leave party</span>
+						</button>
+					</form>
 				</Tip>
-			</form>
+			{:else}
+				{#if page.data.together}<JoinPartyButton variant="rail" />{/if}
+
+				<Tip label="Living-room screen" side="right">
+					<a class="link" href="/screen">
+						<Icon name="screen" size={19} />
+						<span class="hh-visually-hidden">Living-room screen</span>
+					</a>
+				</Tip>
+
+				<Tip label="Settings" side="right">
+					<a
+						class="link"
+						class:active={isActive('/settings', false)}
+						href="/settings"
+						aria-current={isActive('/settings', false) ? 'page' : undefined}
+					>
+						<Icon name="settings" size={19} />
+						<span class="hh-visually-hidden">Settings{notices.features.length > 0 ? ', features to look at' : notices.analysisStopped ? ', sound analysis stopped' : ''}</span>
+						{#if notices.any}<span class="dot" aria-hidden="true"></span>{/if}
+					</a>
+				</Tip>
+
+				<!-- Styled as one of the rail's links: it is in the same column, and gets
+				     their collapse-to-icon behaviour at narrow widths. -->
+				<form method="POST" action="/logout">
+					<Tip label="Sign out" side="right">
+						<button class="link signout" type="submit">
+							<Icon name="logout" size={19} />
+							<span class="hh-visually-hidden">Sign out</span>
+						</button>
+					</Tip>
+				</form>
+			{/if}
 		</div>
 	</Tip>
 </nav>

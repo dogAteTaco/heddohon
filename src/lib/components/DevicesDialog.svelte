@@ -42,7 +42,7 @@
 		new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 </script>
 
-<dialog bind:this={dialog} onclose={() => (remote.open = false)} class="devices hh-glass" aria-labelledby="devices-title">
+<dialog bind:this={dialog} onclose={() => (remote.open = false)} onclick={(event) => { if (event.target === dialog) remote.open = false; }} class="devices hh-glass" aria-labelledby="devices-title">
 	<header>
 		<div>
 			<h2 id="devices-title">Devices</h2>

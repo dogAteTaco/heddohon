@@ -333,6 +333,51 @@ describe('playback on another browser', () => {
 			timeout: 5000
 		});
 
+	test('the sidebar party control is persistent and checks for a party started before sign-in', async () => {
+		const { page: hostPage, problems: hostProblems } = await signedInPage('seconduser', 'secondpass');
+		let partyStarted = false;
+		let viewerProblems = [];
+		try {
+			const started = await hostPage.context().request.post(`${remoteApp.url}/api/together`, {
+				headers: { origin: remoteApp.url }
+			});
+			assert.equal(started.status(), 200);
+			partyStarted = true;
+
+			const { page: viewer, problems } = await signedInPage();
+			viewerProblems = problems;
+			await viewer.goto(remoteApp.url + '/', { waitUntil: 'load' });
+			const partyButton = viewer.locator('nav.rail button.trigger.rail');
+			await partyButton.waitFor({ timeout: 5000 });
+			await partyButton.click();
+			await viewer.waitForURL(/\/together\/[^?]+\?join=1$/, { timeout: 5000 });
+			const leaveButton = viewer.getByRole('button', { name: 'Leave party' });
+			await leaveButton.waitFor({ timeout: 5000 });
+			await leaveButton.click();
+			const rejoinButton = viewer.getByRole('button', { name: /^Join seconduser's party$/ });
+			await rejoinButton.waitFor({ timeout: 5000 });
+			await rejoinButton.click();
+			await leaveButton.waitFor({ timeout: 5000 });
+			await leaveButton.click();
+
+			const ended = await hostPage.context().request.delete(`${remoteApp.url}/api/together`, {
+				headers: { origin: remoteApp.url }
+			});
+			assert.equal(ended.status(), 200);
+			partyStarted = false;
+			await viewer.goto(remoteApp.url + '/', { waitUntil: 'load' });
+			await viewer.locator('nav.rail button.trigger.rail').click();
+			await viewer.locator('dialog.party-dialog').getByText(/No listening party is live right now/).waitFor();
+		} finally {
+			if (partyStarted) {
+				await hostPage.context().request.delete(`${remoteApp.url}/api/together`, {
+					headers: { origin: remoteApp.url }
+				});
+			}
+		}
+		assert.deepEqual([...viewerProblems, ...hostProblems], []);
+	});
+
 	test('a second browser sees the first, pauses it, and takes its queue with "Play here"', async () => {
 		const { page: desktop, problems: desktopProblems } = await signedInPage();
 		const { page: phone, problems: phoneProblems } = await signedInPage();
@@ -539,6 +584,52 @@ describe('playback on another browser', () => {
 	});
 
 
+	test('a signed-in party participant keeps the queue sidebar, reorders and skips with a curved volume', async () => {
+		const { page: hostPage, problems } = await signedInPage();
+		const { page: member, problems: memberProblems } = await signedInPage('seconduser', 'secondpass');
+		subsonic.state.audio = { type: 'audio/wav', body: silentWav(60) };
+		try {
+			await hostPage.goto(remoteApp.url + '/albums/al17', { waitUntil: 'load' });
+			await hostPage.getByRole('button', { name: 'Play Song 17a', exact: true }).click();
+			await titleIs(hostPage, 'Song 17a');
+			await hostPage.getByRole('button', { name: 'Share a link to this song' }).click();
+			await hostPage.getByRole('button', { name: 'Listen together' }).click();
+			const link = await hostPage.getByRole('textbox', { name: 'Listen-together link' }).inputValue();
+			await hostPage.getByRole('radio', { name: /Listen and add tracks/ }).check();
+			await hostPage.locator('dialog.together').getByRole('button', { name: 'Close' }).click();
+
+			await member.goto(link, { waitUntil: 'load' });
+			await member.getByRole('button', { name: 'Join as seconduser' }).click();
+			const sidebar = member.getByRole('region', { name: 'Listening party' });
+			await sidebar.getByRole('region', { name: 'Shared queue' }).waitFor();
+			await sidebar.getByText('Song 17b').waitFor();
+			const slider = sidebar.getByRole('slider', { name: 'Party volume' });
+			await slider.focus();
+			await member.keyboard.press('End');
+			for (let i = 0; i < 10; i++) await member.keyboard.press('ArrowLeft');
+			await member.waitForFunction(() => document.querySelector('audio.party-audio')?.volume === 0.125);
+
+			const search = member.getByRole('searchbox', { name: 'Search the library' });
+			await search.fill('Artist 0005');
+			await search.press('Enter');
+			await member.getByRole('button', { name: 'Add Song 5a to the party queue' }).first().click();
+			const grip = sidebar.getByRole('button', { name: /Move Song 5a/ });
+			await grip.waitFor();
+			await grip.focus();
+			await member.keyboard.press('ArrowDown');
+			await member.waitForFunction(() => {
+				const rows = [...document.querySelectorAll('.party-player .queue-list .title')];
+				return rows.map((row) => row.textContent?.trim()).join(',') === 'Song 17b,Song 5a';
+			}, null, { timeout: 5000 });
+			await sidebar.getByRole('button', { name: 'Skip song' }).click();
+			await titleIs(hostPage, 'Song 17b');
+			await sidebar.getByText('Song 17b').first().waitFor();
+		} finally {
+			subsonic.state.audio = null;
+		}
+		assert.deepEqual([...problems, ...memberProblems], []);
+	});
+
 	test('a visitor with no account joins under a name, follows a skip and a pause, and a reaction reaches the host', async () => {
 		const { page: hostPage, problems } = await signedInPage();
 		const guestContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -645,12 +736,12 @@ describe('playback on another browser', () => {
 					return `${row.querySelector('.row-title')?.textContent.trim()}${by ? ` (${by[1]})` : ''}`;
 				});
 			});
-		/** What a party page shows as up next, each row with who added it and whether it can be taken back. */
+		/** What a party page shows as up next, each row with who added it. */
 		const upNext = (page) =>
 			page.evaluate(() =>
-				[...document.querySelectorAll('ol.rows > li')].map((row) => {
+				[...document.querySelectorAll('section[aria-label="Shared queue"] ol > li')].map((row) => {
 					const by = /Added by (.+)$/.exec(row.querySelector('.sub')?.textContent.trim() ?? '');
-					return `${row.querySelector('.title')?.textContent.trim()}${by ? ` (${by[1]})` : ''}${row.querySelector('button') ? ' [Remove]' : ''}`;
+					return `${row.querySelector('.title')?.textContent.trim()}${by ? ` (${by[1]})` : ''}`;
 				})
 			);
 		const settles = async (read, want, what) => {
@@ -663,8 +754,8 @@ describe('playback on another browser', () => {
 			} while (Date.now() < deadline);
 			assert.deepEqual(got, want, what);
 		};
-		const add = (title) => member.getByRole('button', { name: `Add ${title} to the queue` }).click();
-		const told = (text) => member.locator('.next .note', { hasText: text }).waitFor({ timeout: 5000 });
+		const add = (title) => member.getByRole('button', { name: `Add ${title} to the party queue` }).first().click();
+		const told = (text) => member.getByText(text, { exact: false }).waitFor({ timeout: 5000 });
 		/** Additions are held to one every 2 seconds per member. */
 		const gap = () => new Promise((done) => setTimeout(done, 2100));
 		subsonic.state.audio = { type: 'audio/wav', body: silentWav(60) };
@@ -693,36 +784,35 @@ describe('playback on another browser', () => {
 			await member.goto(link, { waitUntil: 'load' });
 			assert.equal(await member.locator('form.search').count(), 0, 'the search is there before the member joined');
 			await member.getByRole('button', { name: 'Join as seconduser' }).click();
-			const search = member.getByRole('searchbox', { name: 'Search your library' });
+			await member.locator('nav.rail').getByRole('link', { name: 'Artists' }).waitFor({ timeout: 5000 });
+			const search = member.getByRole('searchbox', { name: 'Search the library' });
 			await search.waitFor({ timeout: 5000 });
 			await hostPage.locator('aside.panel .live', { hasText: '2 listening' }).waitFor({ timeout: 5000 });
 
 			await search.fill('Artist 0005');
 			await search.press('Enter');
-			await member.getByRole('list', { name: 'Search results' }).getByRole('listitem').nth(2).waitFor({ timeout: 5000 });
+			await member.getByRole('list', { name: 'Search results' }).getByRole('listitem').nth(1).waitFor({ timeout: 5000 });
+			assert.ok((await member.locator('ul[aria-label="Search results"] img').count()) > 0, 'the shared catalog has no artwork');
 			await add('Song 5a');
-			await told('Song 5a was added.');
+			await told('Song 5a was added to listen together.');
 			// Inside the 2 seconds.
 			await add('Song 6b');
 			await told('One track every 2 seconds.');
 			await gap();
-			await add('Song 7a');
-			await told("Not in the host's library");
-			await gap();
 			await add('Song 6b');
-			await told('Song 6b was added.');
+			await told('Song 6b was added to listen together.');
 
 			// After the current track, in the order added, ahead of the host's own next track.
 			await settles(hostQueue, ['Song 17a', 'Song 5a (seconduser)', 'Song 6b (seconduser)', 'Song 17b'], "the host's queue after two additions");
-			await settles(() => upNext(member), ['Song 5a (you) [Remove]', 'Song 6b (you) [Remove]', 'Song 17b'], 'what the member is shown');
+			await settles(() => upNext(member), ['Song 5a (you)', 'Song 6b (you)', 'Song 17b'], 'what the member is shown');
 			await settles(() => upNext(visitor), ['Song 5a (seconduser)', 'Song 6b (seconduser)', 'Song 17b'], 'what the visitor is shown');
-			assert.equal(await visitor.getByRole('searchbox', { name: 'Search your library' }).count(), 0, "a guest has the member's search");
+			assert.equal(await visitor.getByRole('searchbox', { name: 'Search the library' }).count(), 1, "a guest did not get the shared catalog");
 			await visitor.getByRole('tablist', { name: 'Look through the library' }).waitFor({ timeout: 5000 });
 
 			await hostPage.locator('aside.panel button.step').nth(1).click();
 			await titleIs(hostPage, 'Song 5a');
-			await member.locator('h1', { hasText: 'Song 5a' }).waitFor({ timeout: 5000 });
-			await member.waitForFunction(() => /\?song=s5a$/.test(document.querySelector('audio.together-audio')?.getAttribute('src') ?? ''), null, { timeout: 5000 });
+			await member.locator('.party-player .title', { hasText: 'Song 5a' }).waitFor({ timeout: 5000 });
+			await member.waitForFunction(() => /\?song=s5a$/.test(document.querySelector('audio.party-audio')?.getAttribute('src') ?? ''), null, { timeout: 5000 });
 			await settles(hostQueue, ['Song 5a (seconduser)', 'Song 6b (seconduser)', 'Song 17b'], "the host's queue after the skip");
 
 			// The host removes the member's track, and then the member.
@@ -730,9 +820,8 @@ describe('playback on another browser', () => {
 			await settles(() => upNext(member), ['Song 17b'], 'what the member is shown after the host removed their track');
 			await hostPage.locator('aside.panel .live').click();
 			await hostPage.getByRole('button', { name: 'Remove seconduser from listening together' }).click();
-			await member.locator('h1', { hasText: 'You were removed' }).waitFor({ timeout: 5000 });
-			await member.waitForFunction(() => document.querySelector('audio.together-audio')?.paused === true, null, { timeout: 5000 });
-			assert.equal(await member.locator('form.search').count(), 0);
+			await member.locator('.party-player [role=alert]', { hasText: 'The host removed you from this party.' }).waitFor({ timeout: 5000 });
+			await member.waitForFunction(() => document.querySelector('audio.party-audio')?.paused === true, null, { timeout: 5000 });
 			assert.equal((await member.goto(link, { waitUntil: 'load' })).status(), 403, 'the removed member came back');
 			await hostPage.locator('dialog.together p.count', { hasText: '1 listening with you' }).waitFor({ timeout: 5000 });
 			// The guest stays, by name.
@@ -1057,13 +1146,62 @@ describe('your listening, day by day', () => {
 });
 
 describe('the living-room screen', () => {
+	test('scrolls long track and artist names back and forth in the player and screen', async () => {
+		const { page, problems } = await watchedPage();
+		const title = 'A deliberately long track title that needs to scroll across the full player panel and screen. '.repeat(2);
+		const artist = 'The exceptionally long band name that should remain readable while it moves. '.repeat(2);
+		const previousTitle = subsonic.state.songTitles.get('s14a');
+		const previousArtist = subsonic.state.artistNames.get(14);
+		subsonic.state.songTitles.set('s14a', title);
+		subsonic.state.artistNames.set(14, artist);
+		subsonic.state.audio = { type: 'audio/wav', body: silentWav(30) };
+		try {
+			await page.goto(app.url + '/albums/al14', { waitUntil: 'networkidle' });
+			await page.getByRole('button', { name: `Play ${title}`, exact: true }).click();
+
+			const panelTitle = page.locator('aside.panel .head h2.title .window[data-overflowing="true"]');
+			const panelArtist = page.locator('aside.panel .head p.artist .window[data-overflowing="true"]');
+			await panelTitle.waitFor();
+			await panelArtist.waitFor();
+			assert.equal(await panelTitle.getAttribute('data-scale'), '0.75');
+			assert.equal(await panelArtist.getAttribute('data-scale'), '0.75');
+			assert.notEqual(await panelTitle.locator('.ticker').evaluate((el) => getComputedStyle(el).animationName), 'none');
+			assert.notEqual(await panelArtist.locator('.ticker').evaluate((el) => getComputedStyle(el).animationName), 'none');
+			assert.equal(await panelTitle.locator('.ticker').evaluate((el) => el.classList.contains('short-delay')), false);
+
+			await page.locator('nav.rail a[href="/screen"]').click();
+			await page.waitForURL(/\/screen$/);
+			const screenTitle = page.locator('.screen h1.title .window[data-overflowing="true"]');
+			const screenArtist = page.locator('.screen p.artist .window[data-overflowing="true"]');
+			await screenTitle.waitFor();
+			await screenArtist.waitFor();
+			assert.equal(await screenTitle.getAttribute('data-scale'), '0.75');
+			assert.equal(await screenArtist.getAttribute('data-scale'), '0.75');
+			assert.notEqual(await screenTitle.locator('.ticker').evaluate((el) => getComputedStyle(el).animationName), 'none');
+			assert.notEqual(await screenArtist.locator('.ticker').evaluate((el) => getComputedStyle(el).animationName), 'none');
+			assert.equal(await screenTitle.locator('.ticker').evaluate((el) => el.classList.contains('short-delay')), true);
+		} finally {
+			if (previousTitle === undefined) subsonic.state.songTitles.delete('s14a');
+			else subsonic.state.songTitles.set('s14a', previousTitle);
+			if (previousArtist === undefined) subsonic.state.artistNames.delete(14);
+			else subsonic.state.artistNames.set(14, previousArtist);
+			subsonic.state.audio = null;
+			await page.close();
+		}
+		assert.deepEqual(problems, []);
+	});
+
 	test('shows what plays with its lyrics, keeps playing on the way in, and takes a remote\'s keys', async () => {
 		const { page, problems } = await watchedPage();
 		const title = () => page.locator('.screen h1.title').textContent();
 		subsonic.state.audio = { type: 'audio/wav', body: silentWav(30) };
 		subsonic.state.lyrics.set('s14a', [
-			{ start: 0, value: 'First line on the screen' },
-			{ start: 60_000, value: 'A line a minute in' }
+			{ start: 0, value: '<i>First line</i> on the screen' },
+			{ start: 60_000, value: 'A line a minute in' },
+			{ start: 120_000, value: 'A third line' },
+			{ start: 180_000, value: 'A fourth line' },
+			{ start: 240_000, value: 'A fifth line' },
+			{ start: 300_000, value: 'A sixth line' }
 		]);
 		try {
 			await page.goto(app.url + '/albums/al14', { waitUntil: 'networkidle' });
@@ -1078,7 +1216,28 @@ describe('the living-room screen', () => {
 			assert.equal(await page.locator('aside.panel').count(), 0, 'the player panel is drawn on the screen');
 			assert.ok(await page.evaluate(() => [...document.querySelectorAll('audio')].some((a) => !a.paused)), 'playback stopped on the way in');
 			await page.locator('.screen .lyrics .now', { hasText: 'First line on the screen' }).waitFor({ timeout: 5000 });
-			assert.equal(await page.locator('.screen .lyrics .next').textContent(), 'A line a minute in');
+			assert.equal(
+				await page.locator('.screen .lyrics .now i').evaluate((el) => getComputedStyle(el).fontStyle),
+				'italic'
+			);
+			assert.ok(await page.locator('.screen .lyrics p').count() >= 5, 'the screen shows several lyric lines');
+			assert.equal(await page.locator('.screen .lyrics .next').first().textContent(), 'A line a minute in');
+			const layout = await page.evaluate(() => {
+				const box = (selector) => {
+					const { left, top, width, height } = document.querySelector(selector).getBoundingClientRect();
+					return { left, top, width, height };
+				};
+				return {
+					columns: getComputedStyle(document.querySelector('.screen .stage')).gridTemplateColumns.split(' ').length,
+					art: box('.screen .art'),
+					info: box('.screen .info'),
+					lyrics: box('.screen .lyrics')
+				};
+			});
+			assert.equal(layout.columns, 2, 'the wide layout should have two columns');
+			assert.ok(layout.info.left < layout.lyrics.left, 'song info should sit left of the lyrics');
+			assert.ok(layout.art.left <= layout.info.left + 1, 'artwork should align to the left of the information column');
+			assert.ok(layout.info.top >= layout.art.top + layout.art.height - 1, 'song info should sit below the artwork');
 			assert.match(await page.locator('.screen .up-next').textContent(), /Song 14b/);
 
 			await page.keyboard.press('ArrowRight');

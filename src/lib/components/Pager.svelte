@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Icon from './Icon.svelte';
+	import { afterNavigate } from '$app/navigation';
 
 	let {
 		page,
@@ -23,6 +24,14 @@
 	} = $props();
 
 	const counted = $derived(typeof pageCount === 'number' && typeof total === 'number');
+	let lastPage = page;
+
+	afterNavigate(() => {
+		if (lastPage === page) return;
+		lastPage = page;
+		document.querySelector('main')?.scrollTo({ top: 0, behavior: 'instant' });
+		window.scrollTo({ top: 0, behavior: 'instant' });
+	});
 </script>
 
 <!-- Rendered only when there is somewhere to go in either direction, which
@@ -30,7 +39,7 @@
 {#if hasPrevious || hasNext}
 	<nav class="pager" aria-label={label}>
 		{#if hasPrevious}
-			<a class="hh-button previous" href={href(page - 1)} rel="prev" data-sveltekit-reset="false">
+			<a class="hh-button previous" href={href(page - 1)} rel="prev">
 				<Icon name="chevron-right" size={16} />
 				Previous
 			</a>
@@ -48,7 +57,7 @@
 		</span>
 
 		{#if hasNext}
-			<a class="hh-button next" href={href(page + 1)} rel="next" data-sveltekit-reset="false">
+			<a class="hh-button next" href={href(page + 1)} rel="next">
 				Next
 				<Icon name="chevron-right" size={16} />
 			</a>

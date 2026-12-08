@@ -1,8 +1,10 @@
 import type { PageServerLoad } from './$types';
-import { library } from '#lib/server/library.ts';
+import { library, libraryContext } from '#lib/server/library.ts';
 import { log, reason } from '#lib/server/log.ts';
 import type { SmartRules } from '#lib/smartrules.ts';
 import { smartFor } from '#lib/server/smartplaylists.ts';
+import { playlistSuggestions } from '#lib/server/playlist-suggestions.ts';
+import { withPlaylistCovers } from '#lib/server/playlist-covers.ts';
 
 /**
  * What the page shows of a smart playlist's rules: the rules, or null where
@@ -16,6 +18,7 @@ interface SmartInfo {
 
 export const load: PageServerLoad = async (event) => {
 	const access = event.locals.session ? smartFor(event.locals.session) : null;
+	const ctx = libraryContext(event.locals);
 	const { playlist, smart } = await library(event, async ({ backend, credential }) => {
 		// One Heddohon fills (Jellyfin) is worked out again first when its songs
 		// are older than `REFRESH_MS`, so the page shows the new ones. A failure
@@ -38,5 +41,18 @@ export const load: PageServerLoad = async (event) => {
 		// Its songs come from the rules: an edit by hand would be put back.
 		return { playlist: smart && access?.heldHere ? { ...playlist, tracksEditable: false } : playlist, smart };
 	});
-	return { playlist, smart, smartFields: access?.fields ?? [], smartSorts: access?.sorts ?? [] };
+	const [playlistWithCover] = await withPlaylistCovers(ctx.accountId, [playlist]);
+	return {
+		playlist: playlistWithCover,
+		smart,
+		smartFields: access?.fields ?? [],
+		smartSorts: access?.sorts ?? [],
+		suggestions:
+			playlist.tracksEditable && playlist.songs.length > 0
+				? playlistSuggestions(ctx, playlist.songs).catch((err) => {
+						log.warn('playlist-suggestions-failed', { playlist: playlist.id, detail: reason(err) });
+						return [];
+					})
+				: Promise.resolve([])
+	};
 };

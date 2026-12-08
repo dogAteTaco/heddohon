@@ -25,7 +25,9 @@
 	import Icon from './Icon.svelte';
 	import Busy from './Busy.svelte';
 
-	const TABS = [
+	let { party = false }: { party?: boolean } = $props();
+
+	const REGULAR_TABS = [
 		{ href: '/', label: 'Home', icon: 'home' as const, pattern: /^\/$/ },
 		{
 			href: '/library',
@@ -37,6 +39,12 @@
 		{ href: '/favourites', label: 'Favourites', icon: 'heart' as const, pattern: /^\/favourites(\/|$)/ },
 		{ href: '/search', label: 'Search', icon: 'search' as const, pattern: /^\/search(\/|$)/ }
 	];
+	const PARTY_TABS = [
+		{ href: '/', label: 'Home', icon: 'home' as const, pattern: /^\/$/ },
+		{ href: '/library', label: 'Library', icon: 'library' as const, pattern: /^\/(library|albums|artists|genres)(\/|$)/ },
+		{ href: '/search', label: 'Search', icon: 'search' as const, pattern: /^\/search(\/|$)/ }
+	];
+	const TABS = $derived(party ? PARTY_TABS : REGULAR_TABS);
 
 	// The page being opened while it loads, then that page, as the rail does.
 	// Following the address alone, the tab lit only once the next page's data
@@ -110,6 +118,11 @@
 		if (!player.panelOpen) player.togglePanel();
 		// The sheet's own close control, now that this one is under it.
 		void handOff('player-hide');
+	}
+
+	function togglePartyPanel() {
+		if (!player.panelOpen) void handOff('player-hide');
+		player.togglePanel();
 	}
 
 	/*
@@ -187,12 +200,13 @@
 <!-- `inert` while the sheet is up: the sheet covers this and its controls answer. -->
 <div
 	class="phone-dock hh-glass hh-glass--deep hh-tint-morph hh-float"
-	class:folded={folded && song}
-	class:playing={Boolean(song)}
+	class:folded={folded && song && !party}
+	class:playing={!party && Boolean(song)}
+	class:party
 	class:covered={player.sheetLayout && player.panelOpen}
 	inert={player.sheetLayout && player.panelOpen}
 >
-	{#if song}
+	{#if song && !party}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
 			class="now"
@@ -256,12 +270,12 @@
 	{/if}
 
 	<div class="fold">
-		<nav class="tabs" aria-label="Primary" style:--active={activeIndex}>
-			<span class="lens" class:gone={activeIndex < 0} aria-hidden="true"></span>
+		<nav class="tabs" aria-label={party ? 'Listening party navigation' : 'Primary'} style:--active={party && player.panelOpen ? 3 : activeIndex}>
+			<span class="lens" class:gone={party ? !player.panelOpen : activeIndex < 0} aria-hidden="true"></span>
 			{#each TABS as tab, index (tab.href)}
 				<a
 					class="tab"
-					class:active={index === activeIndex}
+					class:active={party ? index === activeIndex && !player.panelOpen : index === activeIndex}
 					href={tab.href}
 					aria-current={index === activeIndex ? 'page' : undefined}
 				>
@@ -274,6 +288,19 @@
 					<span class={index === activeIndex ? 'label' : 'hh-visually-hidden'}>{tab.label}</span>
 				</a>
 			{/each}
+			{#if party}
+				<button
+					class="tab party-tab"
+					class:active={player.panelOpen}
+					type="button"
+					onclick={togglePartyPanel}
+					aria-label={player.panelOpen ? 'Hide listening party' : 'Show listening party'}
+					aria-expanded={player.panelOpen}
+				>
+					<Icon name="people" size={player.panelOpen ? 21 : 23} />
+					<span class={player.panelOpen ? 'label' : 'hh-visually-hidden'}>Party</span>
+				</button>
+			{/if}
 		</nav>
 	</div>
 </div>

@@ -5,12 +5,21 @@
 	 * `selection.svelte.ts`.
 	 */
 	import { beforeNavigate } from '$app/navigation';
+	import { page } from '$app/state';
 	import { player } from '#lib/client/player.svelte.ts';
 	import { selection, selectionActions } from '#lib/client/selection.svelte.ts';
+	import { together } from '#lib/client/together.svelte.ts';
 	import Icon from './Icon.svelte';
 
 	const count = $derived(selection.count);
-	const actions = $derived(count > 0 ? selectionActions() : []);
+	const actions = $derived.by(() => {
+		if (count === 0) return [];
+		if (!page.data.party || page.data.party.access !== 'add') return page.data.party ? [] : selectionActions();
+		const songs = selection.songs().filter((song) => !song.live);
+		return songs.length > 0
+			? [{ label: 'Add selection to party queue', icon: 'queue' as const, run: () => together.addMany(songs) }]
+			: [];
+	});
 	/** On a phone, the open player covers the page's list, and the bar with it, but not the queue's. */
 	const covered = $derived(player.sheetLayout && player.panelOpen && !selection.source?.inPlayer);
 

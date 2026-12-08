@@ -82,8 +82,7 @@ export interface MemberView {
 /**
  * What the host lets the people with the link do. `listen`: they hear what
  * plays, see what is up next and react, and nothing is added. `add`: members
- * add from their own library, and guests may look through the host's library
- * (`together-guests.ts`) and add from it.
+ * and guests may look through the host's catalog, add, reorder and skip.
  */
 export type PartyAccessMode = 'listen' | 'add';
 export const ACCESS_MODES: readonly PartyAccessMode[] = ['listen', 'add'];
@@ -92,8 +91,14 @@ export const ACCESS_MODES: readonly PartyAccessMode[] = ['listen', 'add'];
 export interface QueueRow {
 	/** The addition's id, or null for a track the host queued. */
 	entry: string | null;
+	songId: string;
 	title: string;
 	artist: string | null;
+	album?: string | null;
+	artistId?: string | null;
+	albumId?: string | null;
+	coverArt?: string | null;
+	duration?: number;
 	by: MemberView | null;
 }
 
@@ -102,6 +107,11 @@ export interface UpcomingReport {
 	songId: string;
 	title: string;
 	artist: string | null;
+	album?: string | null;
+	artistId?: string | null;
+	albumId?: string | null;
+	coverArt?: string | null;
+	duration?: number;
 }
 
 /** An addition as the host's browser is sent it, to put in its queue. */
@@ -111,6 +121,16 @@ export interface AdditionEvent {
 	song: Song;
 	by: MemberView;
 }
+
+export type PartyControl =
+	| { action: 'skip'; songId: string; queue: string[] }
+	| { action: 'move'; songId: string; queue: string[]; from: number; to: number }
+	| { action: 'play'; songId: string; queue: string[] }
+	| { action: 'pause'; songId: string; queue: string[] };
+
+export type ControlResult = 'ok' | 'unknown' | 'not_member' | 'closed' | 'stale' | 'unavailable' | 'busy';
+
+const pendingControls = new Map<string, { party: Party; finish: (result: ControlResult) => void }>();
 
 interface Listener {
 	/** Known to this listener's own page alone: it is what `react` and `join` take. */
@@ -160,6 +180,7 @@ interface Party {
 	token: string;
 	digest: string;
 	accountId: string;
+	hostName: string;
 	/** The host's session; see `sessionHandle`. */
 	session: string;
 	backend: AuthenticatedSession['account']['backend'];
@@ -244,14 +265,27 @@ function membersHere(party: Party): MemberView[] {
 	});
 }
 
+function memberIsListening(party: Party, accountId: string): boolean {
+	for (const listener of party.listeners.values()) {
+		if (listener.member === accountId) return true;
+	}
+	return false;
+}
+
 function announceMembers(party: Party): void {
 	toHost(party, 'members', { members: membersHere(party) });
 }
 
 const rowOf = (addition: Addition): QueueRow => ({
 	entry: addition.id,
+	songId: addition.song.id,
 	title: addition.song.title,
 	artist: addition.song.artist,
+	album: addition.song.album,
+	artistId: addition.song.artistId,
+	albumId: addition.song.albumId,
+	coverArt: addition.song.coverArt,
+	duration: addition.song.duration,
 	by: { id: addition.by.id, name: addition.by.name }
 });
 
@@ -325,6 +359,7 @@ export function startParty(session: AuthenticatedSession): PartyView | null {
 		token,
 		digest: shareDigest(`jam:${token}`),
 		accountId: session.account.id,
+		hostName: session.account.username,
 		session: session.handle,
 		backend: session.account.backend,
 		createdAt: Date.now(),
@@ -338,8 +373,8 @@ export function startParty(session: AuthenticatedSession): PartyView | null {
 		applied: 0,
 		upcoming: [],
 		upcomingTotal: 0,
-		// Nothing is added until the host says so in the dialog.
-		access: 'listen'
+		// New parties let members add tracks; the host can switch to listen-only.
+		access: 'add'
 	};
 	byDigest.set(party.digest, party);
 	bySession.set(party.session, party);
@@ -415,7 +450,20 @@ export function reportQueue(
 	party.additions = party.additions.filter((addition) => addition.seq > party.applied || kept.has(addition));
 	party.upcoming = upcoming.slice(0, QUEUE_SHOWN).map((track, i) => {
 		const addition = found[i];
-		return addition ? rowOf(addition) : { entry: null, title: track.title, artist: track.artist, by: null };
+		return addition
+			? rowOf(addition)
+			: {
+					entry: null,
+					songId: track.songId,
+					title: track.title,
+					artist: track.artist,
+					album: track.album,
+					artistId: track.artistId,
+					albumId: track.albumId,
+					coverArt: track.coverArt,
+					duration: track.duration,
+					by: null
+				};
 	});
 	party.upcomingTotal = upcoming.length;
 	announceQueue(party);
@@ -452,6 +500,58 @@ export interface PartyAccess {
 	queue: QueueRow[];
 	queueTotal: number;
 	access: PartyAccessMode;
+}
+
+export interface PartyModeView {
+	url: string;
+	state: PartyState | null;
+	queue: QueueRow[];
+	queueTotal: number;
+	access: PartyAccessMode;
+}
+
+/** A live party visible to an account on the same music backend. */
+export interface LivePartyView {
+	url: string;
+	hostName: string;
+	listeners: number;
+}
+
+/** Live parties the account may join, without exposing host session details. */
+export function livePartiesFor(viewer: AuthenticatedSession): LivePartyView[] {
+	const parties: LivePartyView[] = [];
+	for (const candidate of byDigest.values()) {
+		const party = live(candidate);
+		if (
+			!party ||
+			party.backend !== viewer.account.backend ||
+			party.accountId === viewer.account.id ||
+			memberIsListening(party, viewer.account.id) ||
+			party.removed.has(viewer.account.id)
+		) {
+			continue;
+		}
+		parties.push({
+			url: `/together/${encodeURIComponent(party.token)}`,
+			hostName: party.hostName,
+			listeners: party.listeners.size
+		});
+	}
+	return parties.sort((a, b) => a.hostName.localeCompare(b.hostName));
+}
+
+/** The signed-in member's active party, for the normal app shell. */
+export function memberParty(token: string, viewer: AuthenticatedSession): PartyModeView | null {
+	const party = behind(token);
+	if (!party || !memberOf(party, viewer)) return null;
+	const { queue, total } = queueView(party);
+	return {
+		url: `/together/${encodeURIComponent(party.token)}`,
+		state: party.state,
+		queue,
+		queueTotal: total,
+		access: party.access
+	};
 }
 
 /**
@@ -662,6 +762,49 @@ function memberOf(party: Party, viewer: AuthenticatedSession): Member | undefine
 	return standing(party, viewer) === 'member' ? party.members.get(viewer.account.id) : undefined;
 }
 
+/** Ask the host to apply a control only against the queue the participant saw. */
+export async function control(
+	token: string,
+	viewer: AuthenticatedSession | null,
+	key: string | null,
+	command: PartyControl
+): Promise<ControlResult> {
+	const party = behind(token);
+	if (!party) return 'unknown';
+	const member = (viewer && memberOf(party, viewer)) || (guestsEnabled() && guestOf(party, key));
+	if (!member || !memberIsListening(party, member.accountId)) return 'not_member';
+	if (party.access !== 'add') return 'closed';
+	const host = [...party.listeners.values()].find((listener) => listener.host);
+	if (!host) return 'unavailable';
+	if ([...pendingControls.values()].some((pending) => pending.party === party)) return 'busy';
+	const shown = queueView(party);
+	if (
+		party.state?.songId !== command.songId ||
+		party.additions.some((addition) => addition.seq > party.applied) ||
+		shown.queue.length !== command.queue.length ||
+		shown.queue.some((row, i) => row.songId !== command.queue[i])
+	) return 'stale';
+	const id = randomUUID();
+	return new Promise((resolve) => {
+		const timer = setTimeout(() => finish('unavailable'), 5000);
+		const finish = (result: ControlResult) => {
+			clearTimeout(timer);
+			pendingControls.delete(id);
+			resolve(result);
+		};
+		pendingControls.set(id, { party, finish });
+		host.send('control', { id, command });
+	});
+}
+
+/** Complete only a request sent to this hosting session. */
+export function completeControl(session: AuthenticatedSession, id: string, applied: boolean): boolean {
+	const pending = pendingControls.get(id);
+	if (!pending || live(bySession.get(session.handle)) !== pending.party) return false;
+	pending.finish(applied ? 'ok' : 'stale');
+	return true;
+}
+
 /** `closed`: the host lets the party listen and nothing more. */
 export type AddRefusal = 'unknown' | 'not_member' | 'closed' | 'limited' | 'member_full' | 'party_full';
 
@@ -706,6 +849,15 @@ export function enqueue(token: string, viewer: AuthenticatedSession, song: Song)
 	return enqueueFor(party, member, song);
 }
 
+/** Adds one bounded batch from a member after one admission check. */
+export function enqueueMany(token: string, viewer: AuthenticatedSession, songs: Song[]): { entries: string[] } | AddRefusal {
+	const party = behind(token);
+	if (!party) return 'unknown';
+	const member = memberOf(party, viewer);
+	if (!member) return 'not_member';
+	return enqueueManyFor(party, member, songs);
+}
+
 function enqueueFor(party: Party, member: Member, song: Song): { entry: string } | AddRefusal {
 	if (party.access !== 'add') return 'closed';
 	const full = room(party, member);
@@ -715,6 +867,18 @@ function enqueueFor(party: Party, member: Member, song: Song): { entry: string }
 	toHost(party, 'add', eventOf(addition));
 	announceQueue(party);
 	return { entry: addition.id };
+}
+
+function enqueueManyFor(party: Party, member: Member, songs: Song[]): { entries: string[] } | AddRefusal {
+	if (songs.length === 0) return { entries: [] };
+	if (party.access !== 'add') return 'closed';
+	if (party.additions.length + songs.length > MAX_ADDED) return 'party_full';
+	if (party.additions.filter((addition) => addition.by === member).length + songs.length > MAX_ADDED_PER_MEMBER) return 'member_full';
+	const additions = songs.map((song): Addition => ({ id: randomUUID(), seq: ++party.seq, song, by: member, withdrawn: false }));
+	party.additions.push(...additions);
+	for (const addition of additions) toHost(party, 'add', eventOf(addition));
+	announceQueue(party);
+	return { entries: additions.map((addition) => addition.id) };
 }
 
 /**
@@ -868,7 +1032,19 @@ function guestOf(party: Party, key: string | null): Member | undefined {
 	return party.members.get(id);
 }
 
-export type GuestRefusal = 'unknown' | 'not_guest' | 'closed' | 'limited';
+export type GuestRefusal = 'unknown' | 'not_guest' | 'not_member' | 'closed' | 'limited';
+
+function browseMember(
+	party: Party,
+	member: Member
+): { accountId: string; session: string; backend: Party['backend'] } | 'closed' | 'limited' {
+	if (party.access !== 'add') return 'closed';
+	const now = Date.now();
+	if (now - member.browsing.since > BROWSE_WINDOW_MS) member.browsing = { since: now, count: 0 };
+	if (member.browsing.count >= BROWSE_PER_WINDOW) return 'limited';
+	member.browsing.count += 1;
+	return { accountId: party.accountId, session: party.session, backend: party.backend };
+}
 
 /**
  * Whether a guest may look in the host's library now, and as whom: the host's
@@ -880,16 +1056,33 @@ export function guestBrowse(token: string, key: string | null): { accountId: str
 	if (!party) return 'unknown';
 	const member = guestOf(party, key);
 	if (!member) return 'not_guest';
+	return browseMember(party, member);
+}
+
+/** Whether a joined account may look through the host's library. */
+export function memberBrowse(
+	token: string,
+	viewer: AuthenticatedSession
+): { accountId: string; session: string; backend: Party['backend'] } | GuestRefusal {
+	const party = behind(token);
+	if (!party) return 'unknown';
+	const member = memberOf(party, viewer);
+	if (!member) return 'not_member';
+	return browseMember(party, member);
+}
+
+/** Checks a joined participant's artwork request without charging the list-query limit. */
+export function partyLibraryAccess(
+	token: string,
+	viewer: AuthenticatedSession | null,
+	key: string | null
+): { accountId: string; session: string; backend: Party['backend'] } | GuestRefusal {
+	const party = behind(token);
+	if (!party) return 'unknown';
+	const member = (viewer && memberOf(party, viewer)) || guestOf(party, key);
+	if (!member) return viewer ? 'not_member' : 'not_guest';
 	if (party.access !== 'add') return 'closed';
-	const now = Date.now();
-	if (now - member.browsing.since > BROWSE_WINDOW_MS) member.browsing = { since: now, count: 0 };
-	if (member.browsing.count >= BROWSE_PER_WINDOW) return 'limited';
-	member.browsing.count += 1;
-	return {
-		accountId: party.accountId,
-		session: party.session,
-		backend: party.backend
-	};
+	return { accountId: party.accountId, session: party.session, backend: party.backend };
 }
 
 /** As `admit`, for a guest. */

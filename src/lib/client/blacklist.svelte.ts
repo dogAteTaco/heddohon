@@ -2,7 +2,7 @@ import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { Song } from '#lib/types.ts';
 import { player } from './player.svelte';
 
-export type BlacklistKind = 'song' | 'artist';
+export type BlacklistKind = 'song' | 'album' | 'artist';
 
 const changed = new SvelteMap<string, boolean>();
 const pending = new SvelteSet<string>();

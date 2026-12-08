@@ -8,6 +8,7 @@
  */
 import type { Listener, ListenersEvent } from '#lib/server/listening.ts';
 import type { Song } from '#lib/types.ts';
+import { squareJpeg } from './image';
 import { player } from './player.svelte';
 
 /** The side of the square picture sent to the server, in pixels. Shown at 28 to 72 CSS pixels. */
@@ -18,35 +19,6 @@ const MAX_AVATAR_BYTES = 96 * 1024;
 /** Where a profile's picture is served from, or null without one. */
 export function avatarUrl(id: string | null, version: number | null): string | null {
 	return id && version ? `/api/profile/avatar/${id}?v=${version}` : null;
-}
-
-/**
- * A chosen image as a square JPEG: the middle of it, scaled to `AVATAR_PX`.
- *
- * Drawn from the file's own bitmap, since the page's policy allows no `blob:`
- * address to load it from. Drawing it again also leaves behind whatever the
- * file carried besides its pixels, a phone's location among it.
- */
-async function squareJpeg(file: Blob): Promise<Blob | null> {
-	const bitmap = await createImageBitmap(file).catch(() => null);
-	if (!bitmap) return null;
-	const canvas = document.createElement('canvas');
-	canvas.width = canvas.height = AVATAR_PX;
-	const context = canvas.getContext('2d');
-	if (!context) return null;
-	// JPEG has no transparency, and a canvas turns what is clear to black.
-	context.fillStyle = '#d9d9d9';
-	context.fillRect(0, 0, AVATAR_PX, AVATAR_PX);
-	context.imageSmoothingQuality = 'high';
-	const side = Math.min(bitmap.width, bitmap.height);
-	context.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, AVATAR_PX, AVATAR_PX);
-	bitmap.close();
-	// The second quality is for a picture too detailed for the cap at the first.
-	for (const quality of [0.85, 0.6]) {
-		const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
-		if (blob && blob.size <= MAX_AVATAR_BYTES) return blob;
-	}
-	return null;
 }
 
 class Listeners {
@@ -87,7 +59,7 @@ class Listeners {
 	/** Sets the picture from a file the listener chose. */
 	async setPicture(file: Blob): Promise<boolean> {
 		this.error = null;
-		const jpeg = await squareJpeg(file);
+		const jpeg = await squareJpeg(file, AVATAR_PX, MAX_AVATAR_BYTES);
 		if (!jpeg) {
 			this.error = 'That file could not be read as a picture.';
 			return false;

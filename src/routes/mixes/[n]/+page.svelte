@@ -6,7 +6,9 @@
 	import { formatLongDuration } from '#lib/client/format.ts';
 	import { player } from '#lib/client/player.svelte.ts';
 	import { addSongsToPlaylist } from '#lib/client/playlists.svelte.ts';
+	import { together } from '#lib/client/together.svelte.ts';
 	import { heroSweep } from '#lib/client/motion.ts';
+	import { page } from '$app/state';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -35,23 +37,32 @@
 			</p>
 
 			<div class="actions">
-				<button class="hh-button hh-button--primary" onclick={() => player.playNow(mix.songs)}>
-					<Icon name="play" size={16} />
-					Play
-				</button>
-				<button class="hh-button" onclick={() => player.playShuffled(mix.songs)}>
-					<Icon name="shuffle" size={16} />
-					Shuffle
-				</button>
-				<button class="hh-button" onclick={() => player.addToQueue(mix.songs)}>
-					<Icon name="queue" size={16} />
-					Queue
-				</button>
-				<!-- Kept as a playlist, it outlasts the day. -->
-				<button class="hh-button hh-button--ghost" onclick={() => addSongsToPlaylist(mix.songs, mix.title)}>
-					<Icon name="plus" size={16} />
-					Save as a playlist
-				</button>
+				{#if page.data.party}
+					{#if page.data.party.access === 'add' && mix.songs.length > 0}
+						<button class="hh-button hh-button--primary" onclick={() => void together.addMany(mix.songs)}>
+							<Icon name="queue" size={16} />
+							Add mix to party queue
+						</button>
+					{/if}
+				{:else}
+					<button class="hh-button hh-button--primary" onclick={() => player.playNow(mix.songs)}>
+						<Icon name="play" size={16} />
+						Play
+					</button>
+					<button class="hh-button" onclick={() => player.playShuffled(mix.songs)}>
+						<Icon name="shuffle" size={16} />
+						Shuffle
+					</button>
+					<button class="hh-button" onclick={() => player.addToQueue(mix.songs)}>
+						<Icon name="queue" size={16} />
+						Queue
+					</button>
+					<!-- Kept as a playlist, it outlasts the day. -->
+					<button class="hh-button hh-button--ghost" onclick={() => addSongsToPlaylist(mix.songs, mix.title)}>
+						<Icon name="plus" size={16} />
+						Save as a playlist
+					</button>
+				{/if}
 			</div>
 		</div>
 	</header>

@@ -2,8 +2,7 @@
 	import { albumTitle } from '#lib/releases.ts';
 	import { goto } from '$app/navigation';
 	import { untrack } from 'svelte';
-	import Icon from '#lib/components/Icon.svelte';
-	import Busy from '#lib/components/Busy.svelte';
+	import SearchBar from '#lib/components/SearchBar.svelte';
 	import MediaCard from '#lib/components/MediaCard.svelte';
 	import MediaGrid from '#lib/components/MediaGrid.svelte';
 	import SectionHeader from '#lib/components/SectionHeader.svelte';
@@ -57,22 +56,7 @@
 </svelte:head>
 
 <div class="page">
-	<div class="searchbox">
-		<Icon name="search" size={19} />
-		<input
-			bind:this={input}
-			bind:value
-			oninput={onInput}
-			type="search"
-			placeholder="Search albums, artists and tracks"
-			aria-label="Search your library"
-			autocomplete="off"
-			spellcheck="false"
-		/>
-		{#if searching}
-			<span class="spinner" role="status" aria-label="Searching"><Busy /></span>
-		{/if}
-	</div>
+	<SearchBar bind:input bind:value {searching} oninput={onInput} />
 
 	{#if !data.searched}
 		<!-- Somewhere to go before anything is typed. Streamed; see the loader. -->
@@ -151,53 +135,6 @@
 		gap: var(--space-6);
 		max-width: var(--grid-max);
 	}
-
-	.searchbox {
-		display: flex;
-		align-items: center;
-		gap: var(--space-3);
-		padding: 0.75rem 1.1rem;
-		background: var(--field-face);
-		-webkit-backdrop-filter: var(--field-blur);
-		backdrop-filter: var(--field-blur);
-		border: 1px solid var(--field-edge);
-		/* The search field has the largest radius in the app. */
-		border-radius: var(--r-xl);
-		color: var(--text-faint);
-		transition: border-color var(--transition);
-		max-width: 44rem;
-	}
-
-	.searchbox:focus-within {
-		border-color: var(--accent);
-		color: var(--accent);
-	}
-
-	.searchbox input {
-		flex: 1;
-		min-width: 0;
-		background: none;
-		border: none;
-		outline: none;
-		color: var(--text-strong);
-		font-size: 1.0625rem;
-	}
-
-	.searchbox input::placeholder {
-		color: var(--text-faint);
-	}
-
-	/* Chrome draws its own clear button; it clashes with the field's chrome. */
-	.searchbox input::-webkit-search-cancel-button {
-		appearance: none;
-	}
-
-	/* The same ring the play button turns while a track buffers. */
-	.spinner {
-		display: grid;
-		place-items: center;
-	}
-
 
 	@media (prefers-reduced-motion: reduce) {
 	}

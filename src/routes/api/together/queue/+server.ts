@@ -27,7 +27,20 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		const songId = track?.songId;
 		if (typeof songId !== 'string' || songId.length === 0 || songId.length > 255) error(400, 'each track needs a songId');
 		const shown = i < QUEUE_SHOWN;
-		return { songId, title: (shown ? text(track?.title) : null) ?? 'Unknown title', artist: shown ? text(track?.artist) : null };
+		return {
+			songId,
+			title: (shown ? text(track?.title) : null) ?? 'Unknown title',
+			artist: shown ? text(track?.artist) : null,
+			...(shown
+				? {
+						album: text(track?.album),
+						artistId: text(track?.artistId),
+						albumId: text(track?.albumId),
+						coverArt: text(track?.coverArt),
+						duration: typeof track?.duration === 'number' && Number.isFinite(track.duration) && track.duration >= 0 ? track.duration : undefined
+					}
+				: {})
+		};
 	});
 	const added = reportQueue(session, applied, upcoming);
 	if (!added) error(404, 'This browser is not hosting');

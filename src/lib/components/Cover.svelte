@@ -31,6 +31,7 @@
 
 	let {
 		coverArt,
+		source = null,
 		alt = '',
 		size = 256,
 		radius = 'var(--r-md)',
@@ -40,6 +41,8 @@
 		layered = false
 	}: {
 		coverArt: string | null | undefined;
+		/** A complete image URL when the cover is served through a shared-library proxy. */
+		source?: string | null;
 		alt?: string;
 		size?: number;
 		radius?: string;
@@ -64,14 +67,14 @@
 	} = $props();
 
 	let failed = $state(false);
-	const src = $derived(coverUrl(coverArt, size));
+	const src = $derived(source ?? coverUrl(coverArt, size));
 	/*
 	 * Density descriptors, not widths, so the browser picks by the screen
 	 * alone. Widths would need a `sizes` hint in CSS pixels, and these covers
 	 * are cropped to fill a box whose height usually decides the detail needed,
 	 * which `sizes` cannot express.
 	 */
-	const srcset = $derived(hidpi && coverArt ? `${src} 1x, ${coverUrl(coverArt, size * 2)} 2x` : undefined);
+	const srcset = $derived(hidpi && coverArt && !source ? `${src} 1x, ${coverUrl(coverArt, size * 2)} 2x` : undefined);
 
 	/*
 	 * Arriving, and changing.

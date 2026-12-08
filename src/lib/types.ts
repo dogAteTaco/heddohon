@@ -105,6 +105,8 @@ export interface Album {
 	name: string;
 	artistId: string | null;
 	artist: string | null;
+	/** Whether the music server blacklisted this album, where supported. */
+	blacklisted?: boolean;
 	year: number | null;
 	genre: string | null;
 	songCount: number | null;
@@ -173,6 +175,8 @@ export interface Playlist {
 	songCount: number | null;
 	duration: number | null;
 	coverArt: string | null;
+	/** Music-server artwork hidden by a Heddohon playlist-cover override. */
+	coverArtFallback?: string | null;
 	/** Whose it is. Navidrome names the user; Jellyfin names nobody, and `editable` says whether it is this account's. */
 	owner: string | null;
 	/** Whether every account on the music server can see and play it. */

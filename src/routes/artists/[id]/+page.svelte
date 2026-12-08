@@ -100,14 +100,16 @@
 				</div>
 			{/if}
 			<div class="actions">
-				<button class="hh-button hh-button--primary" onclick={() => playContainer('artist', artist.id)}>
-					<Icon name="play" size={16} />
-					Play all
-				</button>
-				<MixButton of="artist" id={artist.id} />
-				<FavouriteButton id={artist.id} kind="artist" starred={artist.starred} size={20} labelled />
-				{#if page.data.blacklisting}
-					<BlacklistButton id={artist.id} kind="artist" blacklisted={artist.blacklisted} labelled />
+				{#if !page.data.party}
+					<button class="hh-button hh-button--primary" onclick={() => playContainer('artist', artist.id)}>
+						<Icon name="play" size={16} />
+						Play all
+					</button>
+					<MixButton of="artist" id={artist.id} />
+					<FavouriteButton id={artist.id} kind="artist" starred={artist.starred} size={20} labelled />
+					{#if page.data.blacklisting}
+						<BlacklistButton id={artist.id} kind="artist" blacklisted={artist.blacklisted} labelled />
+					{/if}
 				{/if}
 			</div>
 		</div>

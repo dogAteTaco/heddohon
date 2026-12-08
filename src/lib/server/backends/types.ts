@@ -325,8 +325,13 @@ export interface MediaBackend {
 	getPlaylistPaths(cred: StoredCredential, id: string): Promise<(string | null)[]>;
 
 	setStarred(cred: StoredCredential, id: string, kind: StarKind, starred: boolean): Promise<void>;
-	/** Blacklists or unblacklists a song or artist. Subsonic supports this; Jellyfin does not. */
-	setBlacklisted?(cred: StoredCredential, id: string, kind: 'song' | 'artist', blacklisted: boolean): Promise<void>;
+	/** Blacklists or unblacklists a song, album or artist. Subsonic supports this; Jellyfin does not. */
+	setBlacklisted?(
+		cred: StoredCredential,
+		id: string,
+		kind: 'song' | 'album' | 'artist',
+		blacklisted: boolean
+	): Promise<void>;
 
 	/**
 	 * Sets the listener's rating of a song or an album, 1 to 5, or clears it

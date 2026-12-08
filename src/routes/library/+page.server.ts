@@ -1,5 +1,6 @@
 import type { PageServerLoad } from './$types';
 import { libraryContext, librarySettled } from '#lib/server/library.ts';
+import { withPlaylistCovers } from '#lib/server/playlist-covers.ts';
 
 /** Playlists on the shelf under the list: the ones most recently changed. */
 const PLAYLISTS_SHOWN = 12;
@@ -9,15 +10,18 @@ const PLAYLISTS_SHOWN = 12;
  * under them. Each shelf loads on its own, as on the home page.
  */
 export const load: PageServerLoad = async ({ locals }) => {
-	const { backend, credential } = libraryContext(locals);
+	const { backend, credential, accountId } = libraryContext(locals);
 	const shelves = await librarySettled({
 		recentlyAdded: backend.getAlbums(credential, { sort: 'recentlyAdded', limit: 12, offset: 0 }),
 		playlists: backend.getPlaylists(credential)
 	});
 
-	const playlists = (shelves.playlists ?? [])
+	const playlists = await withPlaylistCovers(
+		accountId,
+		(shelves.playlists ?? [])
 		.toSorted((a, b) => (b.changedAt ?? -Infinity) - (a.changedAt ?? -Infinity))
-		.slice(0, PLAYLISTS_SHOWN);
+		.slice(0, PLAYLISTS_SHOWN)
+	);
 
 	return { recentlyAdded: shelves.recentlyAdded ?? [], playlists };
 };

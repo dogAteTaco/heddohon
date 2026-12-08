@@ -53,6 +53,8 @@
 	let blacklistState = $state<'idle' | 'busy' | 'failed'>('idle');
 	let artistBlacklist = $state<{ id: string; blacklisted: boolean } | null>(null);
 	let artistBlacklistStatus = $state<'idle' | 'loading' | 'ready' | 'failed'>('idle');
+	let albumBlacklist = $state<{ id: string; blacklisted: boolean } | null>(null);
+	let albumBlacklistStatus = $state<'idle' | 'loading' | 'ready' | 'failed'>('idle');
 	/** Which of the two mixes `mix` reports on: the music server's, or "Sounds like this" (#323). */
 	let mixing = $state<'mix' | 'sound'>('mix');
 	let mixTimer: ReturnType<typeof setTimeout> | undefined;
@@ -122,6 +124,32 @@
 			})
 			.catch(() => {
 				if (!controller.signal.aborted) artistBlacklistStatus = 'failed';
+			});
+		return () => controller.abort();
+	});
+
+	$effect(() => {
+		const album = subject?.kind === 'album' && page.data.blacklisting ? subject.album : null;
+		const id = album && typeof album.blacklisted !== 'boolean' ? album.id : null;
+		albumBlacklist = album && typeof album.blacklisted === 'boolean'
+			? { id: album.id, blacklisted: album.blacklisted }
+			: null;
+		albumBlacklistStatus = id ? 'loading' : album ? 'ready' : 'idle';
+		if (!id) return;
+
+		const controller = new AbortController();
+		fetch(`/api/blacklist?albumId=${encodeURIComponent(id)}`, { signal: controller.signal })
+			.then(async (response) => {
+				if (!response.ok) throw new Error(`Blacklist status request failed with status ${response.status}`);
+				const result: { id: string; blacklisted: boolean } = await response.json();
+				if (result.id !== id || typeof result.blacklisted !== 'boolean') throw new Error('Invalid blacklist status response');
+				if (contextMenu.subject?.kind === 'album' && contextMenu.subject.album.id === id) {
+					albumBlacklist = result;
+					albumBlacklistStatus = 'ready';
+				}
+			})
+			.catch(() => {
+				if (!controller.signal.aborted) albumBlacklistStatus = 'failed';
 			});
 		return () => controller.abort();
 	});
@@ -232,6 +260,39 @@
 
 	const items = $derived.by((): Item[] => {
 		if (!subject) return [];
+		const party = page.data.party;
+		if (party) {
+			if (party.access !== 'add') return [];
+			if (subject.kind === 'selection') {
+				const songs = selection.songs().filter((song) => !song.live);
+				return songs.length > 0
+					? [{ kind: 'action', label: 'Add selection to party queue', icon: 'queue', run: () => together.addMany(songs) }]
+					: [];
+			}
+			if (subject.kind === 'song') {
+				return subject.song.live
+					? []
+					: [{ kind: 'action', label: 'Add to party queue', icon: 'queue', run: () => together.add(subject.song) }];
+			}
+			if (subject.kind === 'artist') {
+				return [
+					{
+						kind: 'action',
+						label: 'Add artist to party queue',
+						icon: 'queue',
+						run: () => withTracks('artist', subject.artist.id, (songs) => together.addMany(songs))
+					}
+				];
+			}
+			return [
+				{
+					kind: 'action',
+					label: 'Add album to party queue',
+					icon: 'queue',
+					run: () => withTracks('album', subject.album.id, (songs) => together.addMany(songs))
+				}
+			];
+		}
 		const sharing = page.data.sharing === true;
 		const here = page.url.pathname;
 		const list: Item[] = [];
@@ -348,6 +409,12 @@
 		const artistBlacklisted =
 			artistId != null &&
 			isBlacklisted('artist', artistId, artistStatus && artistStatus.id === artistId ? artistStatus.blacklisted : false);
+		const albumBlacklistKnown = albumBlacklist?.id === album.id && albumBlacklistStatus === 'ready';
+		const albumBlacklisted = isBlacklisted(
+			'album',
+			album.id,
+			albumBlacklistKnown && albumBlacklist?.id === album.id ? albumBlacklist.blacklisted : false
+		);
 		list.push(
 			{ kind: 'action', label: 'Play', icon: 'play', run: () => playContainer('album', album.id) },
 			{ kind: 'action', label: 'Shuffle', icon: 'shuffle', run: () => withTracks('album', album.id, (songs) => player.playShuffled(songs)) },
@@ -373,6 +440,23 @@
 							run: () => changeFavourite('album', album.id, starred)
 						}
 					]),
+			...(page.data.blacklisting
+				? [
+						{
+							kind: 'action' as const,
+							label: albumBlacklistKnown
+								? blacklistActionLabel('album', albumBlacklisted)
+								: albumBlacklistStatus === 'failed'
+									? 'Could not read blacklist status'
+									: 'Checking album blacklist…',
+							icon: 'ban' as IconName,
+							stays: true,
+							disabled: !albumBlacklistKnown || blacklistState !== 'idle',
+							busy: blacklistState === 'busy' || albumBlacklistStatus === 'loading',
+							run: () => albumBlacklistKnown && changeBlacklist('album', album.id, albumBlacklisted)
+						}
+					]
+				: []),
 			...(page.data.blacklisting && album.artistId
 				? [
 						{

@@ -15,6 +15,8 @@ export interface MenuAlbum {
 	/** Absent where the list the card is in does not say, and "Go to artist" with it. */
 	artistId?: string | null;
 	coverArt: string | null;
+	/** Absent where the list does not report blacklist state. */
+	blacklisted?: boolean;
 	/** Absent where the list does not say, and the favourite item with it: it could only guess which way to turn. */
 	starred?: boolean;
 	/** Given by the album's own page, where the menu carries the rating on a phone; absent elsewhere, and the stars with it. */

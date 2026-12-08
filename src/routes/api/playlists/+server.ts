@@ -2,6 +2,7 @@ import { json, error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { backendFor, UpstreamError } from '#lib/server/backends/index.ts';
 import { refusedCredential } from '#lib/server/library.ts';
+import { withPlaylistCovers } from '#lib/server/playlist-covers.ts';
 
 const MAX_NAME = 200;
 const MAX_SONGS = 1000;
@@ -11,7 +12,8 @@ export const GET: RequestHandler = async ({ locals }) => {
 	const session = locals.session;
 	if (!session) error(401, 'Not signed in');
 	try {
-		const playlists = await backendFor(session.account.backend).getPlaylists(session.credential);
+		const upstreamPlaylists = await backendFor(session.account.backend).getPlaylists(session.credential);
+		const playlists = await withPlaylistCovers(session.account.id, upstreamPlaylists);
 		return json({ playlists });
 	} catch (err) {
 		await refusedCredential(locals, err);

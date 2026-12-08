@@ -10,10 +10,12 @@
 	import { goto } from '$app/navigation';
 	import Cover from '#lib/components/Cover.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import OverflowText from '#lib/components/OverflowText.svelte';
 	import Visualiser from '#lib/components/Visualiser.svelte';
 	import { player } from '#lib/client/player.svelte.ts';
 	import { activeLineIndex, lyricsWindow } from '#lib/client/lyrics.svelte.ts';
 	import { formatDuration } from '#lib/client/format.ts';
+	import { lyricsMarkup } from '#lib/lyrics-markup.ts';
 
 	/** How long the pointer may rest before it and the way out are hidden. */
 	const IDLE_MS = 3000;
@@ -31,8 +33,12 @@
 	});
 	const lyrics = $derived(lyricsWindow.songId === song?.id ? lyricsWindow.lyrics : null);
 	const line = $derived(activeLineIndex(lyrics, player.currentTime));
-	const nowLine = $derived(lyrics?.synced && line >= 0 ? lyrics.lines[line].text : null);
-	const nextLine = $derived(lyrics?.synced ? (lyrics.lines[line + 1]?.text ?? null) : null);
+	const screenLines = $derived.by(() => {
+		if (!lyrics?.synced || line < 0) return [];
+		const start = Math.max(0, line - 1);
+		const end = Math.min(lyrics.lines.length, line + 5);
+		return lyrics.lines.slice(start, end).map((lyric, index) => ({ lyric, index: start + index }));
+	});
 
 	let idle = $state(false);
 	let idleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -113,15 +119,15 @@
 	</a>
 
 	{#if song}
-		<main class="stage">
+		<main class="stage" class:with-lyrics={screenLines.length > 0}>
 			<div class="art">
 				<Cover coverArt={song.coverArt} size={1024} alt="Cover of {song.album ?? song.title}" radius="var(--r-xl)" layered fill />
 			</div>
 
 			<div class="info">
 				<span class="hh-eyebrow">{player.engaged ? 'Now playing' : 'Paused'}</span>
-				<h1 class="title hh-display hh-clamp-2">{song.title}</h1>
-				<p class="artist hh-truncate">{song.artist ?? 'Unknown artist'}</p>
+				<h1 class="title hh-display"><OverflowText text={song.title} delay={8} /></h1>
+				<p class="artist"><OverflowText text={song.artist ?? 'Unknown artist'} delay={8} /></p>
 				{#if song.album}
 					<p class="album hh-truncate hh-muted">{song.album}{song.year ? ` · ${song.year}` : ''}</p>
 				{/if}
@@ -134,13 +140,6 @@
 					</div>
 				</div>
 
-				{#if nowLine !== null || nextLine !== null}
-					<div class="lyrics" aria-live="off">
-						<p class="now">{nowLine ?? '♪'}</p>
-						{#if nextLine}<p class="next">{nextLine}</p>{/if}
-					</div>
-				{/if}
-
 				{#if next}
 					<p class="up-next">
 						<span class="hh-eyebrow">Up next</span>
@@ -148,6 +147,15 @@
 					</p>
 				{/if}
 			</div>
+			{#if screenLines.length > 0}
+				<div class="lyrics" aria-live="off">
+					{#each screenLines as item (item.index)}
+						<p class:now={item.index === line} class:past={item.index < line} class:next={item.index > line}>
+							{@html lyricsMarkup(item.lyric.text)}
+						</p>
+					{/each}
+				</div>
+			{/if}
 		</main>
 	{:else}
 		<main class="stage empty">
@@ -208,8 +216,12 @@
 		min-height: 0;
 	}
 
+	.stage.with-lyrics .art {
+		grid-row: 1 / span 2;
+	}
+
 	.art {
-		justify-self: end;
+		justify-self: center;
 		width: min(100%, 72vh);
 		aspect-ratio: 1;
 		box-shadow: var(--shadow-high);
@@ -220,10 +232,11 @@
 		display: grid;
 		gap: 0.6rem;
 		min-width: 0;
-		max-width: 44rem;
+		max-width: 37rem;
 	}
 
 	.title {
+		min-width: 0;
 		margin: 0;
 		font-size: clamp(2.25rem, 1rem + 4vw, 5.5rem);
 		/* The two-line clamp cuts at the line box; at 1 it took the descenders. */
@@ -232,6 +245,7 @@
 	}
 
 	.artist {
+		min-width: 0;
 		margin: 0;
 		font-size: clamp(1.25rem, 0.8rem + 1.6vw, 2.5rem);
 		font-weight: 600;
@@ -270,24 +284,74 @@
 	}
 
 	.lyrics {
-		margin-top: var(--space-5);
+		grid-column: 2;
 		display: grid;
-		gap: 0.4rem;
+		align-content: center;
+		gap: clamp(0.35rem, 1vh, 0.8rem);
+		max-height: 36vh;
+		overflow: hidden;
 	}
 
 	.lyrics p {
 		margin: 0;
+		text-wrap: balance;
 	}
 
 	.lyrics .now {
-		font-size: clamp(1.5rem, 0.8rem + 2vw, 3rem);
+		font-size: clamp(1.25rem, 0.8rem + 1.5vw, 2.5rem);
 		font-weight: 600;
 		line-height: 1.15;
 	}
 
 	.lyrics .next {
-		font-size: clamp(1.1rem, 0.6rem + 1.2vw, 2rem);
+		font-size: clamp(1rem, 0.6rem + 0.9vw, 1.6rem);
 		color: var(--text-muted);
+	}
+
+	.lyrics .past {
+		font-size: clamp(0.9rem, 0.55rem + 0.75vw, 1.35rem);
+		color: var(--text-faint);
+	}
+
+	@media (min-width: 80rem) and (orientation: landscape) {
+		.stage.with-lyrics {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+			grid-template-rows: minmax(0, 1fr) auto;
+		}
+
+		.stage.with-lyrics .art {
+			grid-column: 1;
+			grid-row: 1;
+			justify-self: start;
+			width: auto;
+			height: 100%;
+			max-width: 100%;
+			max-height: 54vh;
+		}
+
+		.stage.with-lyrics .info {
+			grid-column: 1;
+			grid-row: 2;
+		}
+
+		.stage.with-lyrics .lyrics {
+			grid-column: 2;
+			grid-row: 1 / span 2;
+			max-height: 72vh;
+			gap: clamp(0.6rem, 1.4vh, 1.25rem);
+		}
+
+		.stage.with-lyrics .lyrics .now {
+			font-size: clamp(1.5rem, 1rem + 1.5vw, 3rem);
+		}
+
+		.stage.with-lyrics .lyrics .next {
+			font-size: clamp(1.15rem, 0.75rem + 0.9vw, 1.8rem);
+		}
+
+		.stage.with-lyrics .lyrics .past {
+			font-size: clamp(1rem, 0.65rem + 0.8vw, 1.5rem);
+		}
 	}
 
 	.up-next {
@@ -316,6 +380,20 @@
 		.stage {
 			grid-template-columns: minmax(0, 1fr);
 			align-content: center;
+		}
+
+		.stage.with-lyrics .art {
+			grid-row: auto;
+		}
+
+		.stage.with-lyrics .info,
+		.stage.with-lyrics .lyrics {
+			grid-column: 1;
+			grid-row: auto;
+		}
+
+		.stage.with-lyrics .lyrics {
+			max-height: 22vh;
 		}
 
 		.art {

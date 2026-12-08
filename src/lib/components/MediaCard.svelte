@@ -11,6 +11,7 @@
 	import { contextMenu, type MenuAlbum, type MenuArtist } from '#lib/client/context-menu.svelte.ts';
 	import { fetchTracks, playContainer } from '#lib/client/actions.ts';
 	import { player } from '#lib/client/player.svelte.ts';
+	import { together } from '#lib/client/together.svelte.ts';
 	import FavouriteButton from './FavouriteButton.svelte';
 	import BlacklistButton from './BlacklistButton.svelte';
 	import Busy from './Busy.svelte';
@@ -50,9 +51,9 @@
 	let focusedWithin = $state(false);
 	let quickBusy = $state<'play' | 'next' | 'queue' | null>(null);
 	let quickError = $state<string | null>(null);
-	let artistStatus = $state<'loading' | 'ready' | 'failed'>('loading');
-	let artistBlacklisted = $state<{ id: string; blacklisted: boolean } | null>(null);
 	const quickVisible = $derived(pointerInside || focusedWithin);
+	const partyMode = $derived(Boolean(page.data.party));
+	const partyCanAdd = $derived(page.data.party?.access === 'add');
 
 	/*
 	 * Play resolves the album or artist to its tracks before anything sounds:
@@ -91,7 +92,8 @@
 				quickError = 'No tracks available';
 				return;
 			}
-			if (action === 'next') player.playNext(songs);
+			if (partyMode && action === 'queue') await together.addMany(songs);
+			else if (action === 'next') player.playNext(songs);
 			else player.addToQueue(songs);
 		} catch {
 			quickError = 'Could not load tracks';
@@ -99,29 +101,6 @@
 			quickBusy = null;
 		}
 	}
-
-	$effect(() => {
-		const id = page.data.blacklisting && quickVisible && album?.artistId ? album.artistId : null;
-		artistBlacklisted = null;
-		artistStatus = 'loading';
-		if (!id) return;
-
-		const controller = new AbortController();
-		fetch(`/api/blacklist?artistId=${encodeURIComponent(id)}`, { signal: controller.signal })
-			.then(async (response) => {
-				if (!response.ok) throw new Error(`Blacklist status request failed with status ${response.status}`);
-				const result: { id: string; blacklisted: boolean } = await response.json();
-				if (result.id !== id || typeof result.blacklisted !== 'boolean') throw new Error('Invalid blacklist status response');
-				if (!controller.signal.aborted) {
-					artistBlacklisted = result;
-					artistStatus = 'ready';
-				}
-			})
-			.catch(() => {
-				if (!controller.signal.aborted) artistStatus = 'failed';
-			});
-		return () => controller.abort();
-	});
 
 	function stopCardAction(event: MouseEvent) {
 		event.preventDefault();
@@ -232,7 +211,7 @@
 				radius="var(--r-md)"
 			/>
 		{/if}
-		{#if album || artist}
+		{#if (album || artist) && !partyMode}
 			<div class="quick-tools" role="group" aria-label="{title} quick actions">
 				<FavouriteButton
 					id={artist?.id ?? album!.id}
@@ -243,59 +222,65 @@
 				{#if page.data.blacklisting}
 					{#if artist}
 						<BlacklistButton id={artist.id} kind="artist" blacklisted={artist.blacklisted} compact />
-					{:else if album?.artistId}
-						{#if artistBlacklisted?.id === album.artistId && artistStatus === 'ready'}
-							<BlacklistButton id={album.artistId} kind="artist" blacklisted={artistBlacklisted.blacklisted} compact />
-						{:else}
-							<button
-								class="quick-icon"
-								type="button"
-								disabled
-								aria-label={artistStatus === 'failed' ? 'Could not read blacklist status' : 'Checking blacklist status'}
-								aria-busy={artistStatus === 'loading'}
-								title={artistStatus === 'failed' ? 'Could not read blacklist status' : 'Checking blacklist status'}
-							><Icon name="ban" size={16} /></button>
-						{/if}
+					{:else if album}
+						<BlacklistButton id={album.id} kind="album" blacklisted={album.blacklisted} compact />
 					{/if}
 				{/if}
 			</div>
 		{/if}
-		{#if onplay || album || artist}
-			<div class="playback-tools" role="group" aria-label="{title} playback actions">
-				{#if album || artist}
+		{#if (partyMode && (album || artist) && partyCanAdd) || (!partyMode && (onplay || album || artist))}
+			<div
+				class="playback-tools"
+				class:party-mode={partyMode}
+				role="group"
+				aria-label={partyMode ? `${title} listening party actions` : `${title} playback actions`}
+			>
+				{#if partyMode}
 					<button
 						class="quick-icon"
 						type="button"
 						disabled={quickBusy !== null}
-						aria-label="Play {title} next"
-						title="Play next"
-						aria-busy={quickBusy === 'next'}
-						onclick={() => void queueAction('next')}
-					><Icon name="skip" size={16} /></button>
-				{/if}
-				<button
-					class="play"
-					class:pending={pending || quickBusy === 'play'}
-					onclick={(event) => {
-						stopCardAction(event);
-						void play();
-					}}
-					aria-label="Play {title}"
-					aria-busy={pending || quickBusy === 'play'}
-				>
-					<span class="glyph"><Icon name="play" size={16} /></span>
-					{#if pending || quickBusy === 'play'}<span class="spinner"><Busy cell={3} /></span>{/if}
-				</button>
-				{#if album || artist}
-					<button
-						class="quick-icon"
-						type="button"
-						disabled={quickBusy !== null}
-						aria-label="Add {title} to the queue"
-						title="Add to queue"
+						aria-label="Add {title} to the listening party queue"
+						title="Add to party queue"
 						aria-busy={quickBusy === 'queue'}
 						onclick={() => void queueAction('queue')}
 					><Icon name="queue" size={16} /></button>
+				{:else}
+					{#if album || artist}
+						<button
+							class="quick-icon"
+							type="button"
+							disabled={quickBusy !== null}
+							aria-label="Play {title} next"
+							title="Play next"
+							aria-busy={quickBusy === 'next'}
+							onclick={() => void queueAction('next')}
+						><Icon name="skip" size={16} /></button>
+					{/if}
+					<button
+						class="play"
+						class:pending={pending || quickBusy === 'play'}
+						onclick={(event) => {
+							stopCardAction(event);
+							void play();
+						}}
+						aria-label="Play {title}"
+						aria-busy={pending || quickBusy === 'play'}
+					>
+						<span class="glyph"><Icon name="play" size={16} /></span>
+						{#if pending || quickBusy === 'play'}<span class="spinner"><Busy cell={3} /></span>{/if}
+					</button>
+					{#if album || artist}
+						<button
+							class="quick-icon"
+							type="button"
+							disabled={quickBusy !== null}
+							aria-label="Add {title} to the queue"
+							title="Add to queue"
+							aria-busy={quickBusy === 'queue'}
+							onclick={() => void queueAction('queue')}
+						><Icon name="queue" size={16} /></button>
+					{/if}
 				{/if}
 			</div>
 		{/if}
@@ -457,6 +442,14 @@
 			transform var(--dur-state) var(--ease-out);
 	}
 
+	.playback-tools.party-mode {
+		top: auto;
+		right: 0.45rem;
+		bottom: 0.45rem;
+		left: auto;
+		transform: translateY(0.2rem);
+	}
+
 	.play {
 		display: grid;
 		flex: none;
@@ -475,6 +468,11 @@
 		opacity: 1;
 		pointer-events: auto;
 		transform: translate(-50%, -50%);
+	}
+
+	.card:hover .playback-tools.party-mode,
+	.card:focus-within .playback-tools.party-mode {
+		transform: translateY(0);
 	}
 
 	.quick-tools {
@@ -622,6 +620,10 @@
 			opacity: 1;
 			pointer-events: auto;
 			transform: translate(-50%, -50%);
+		}
+
+		.quick-card .playback-tools.party-mode {
+			transform: none;
 		}
 
 		.quick-card:not(:hover):not(:focus-within) .quick-tools {

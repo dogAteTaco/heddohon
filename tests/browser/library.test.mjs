@@ -132,25 +132,52 @@ describe('star ratings', () => {
 });
 
 describe('blacklists', () => {
-	test('a track and an artist can be blacklisted and unblacklisted with their respective ids', async () => {
+	test('a track, album and artist can be blacklisted and unblacklisted with their respective ids', async () => {
 		const { page, problems } = await watchedPage();
 		subsonic.state.blacklisted.add('s5a');
 		subsonic.state.blacklisted.add('ar6');
 		try {
 			await page.goto(app.url + '/albums/al5', { waitUntil: 'networkidle' });
+			const albumBlacklist = page.getByRole('button', { name: 'Blacklist album' });
+			assert.equal(await albumBlacklist.getAttribute('aria-pressed'), 'false');
+			let saved = page.waitForResponse((response) => response.url().endsWith('/api/blacklist'));
+			await albumBlacklist.click();
+			await saved;
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), {
+				method: 'blacklist',
+				id: null,
+				artistId: null,
+				albumId: 'al5'
+			});
+			assert.ok(subsonic.state.blacklisted.has('al5'));
+			assert.equal(
+				await page.getByRole('button', { name: 'Remove album from blacklist' }).getAttribute('aria-pressed'),
+				'true'
+			);
+
 			const track = page.locator('.track', { hasText: 'Song 5a' });
 			const trackBlacklist = track.getByRole('button', { name: 'Remove song from blacklist' });
 			assert.equal(await trackBlacklist.getAttribute('aria-pressed'), 'true');
-			let saved = page.waitForResponse((response) => response.url().endsWith('/api/blacklist'));
+			saved = page.waitForResponse((response) => response.url().endsWith('/api/blacklist'));
 			await trackBlacklist.click();
 			await saved;
 			assert.equal(await track.getByRole('button', { name: 'Blacklist song' }).getAttribute('aria-pressed'), 'false');
-			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), { method: 'unblacklist', id: 's5a', artistId: null });
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), {
+				method: 'unblacklist',
+				id: 's5a',
+				artistId: null,
+				albumId: null
+			});
 
 			saved = page.waitForResponse((response) => response.url().endsWith('/api/blacklist'));
 			await track.getByRole('button', { name: 'Blacklist song' }).click();
 			await saved;
-			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), { method: 'blacklist', id: 's5a', artistId: null });
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), {
+				method: 'blacklist',
+				id: 's5a',
+				artistId: null,
+				albumId: null
+			});
 			assert.equal(subsonic.state.blacklisted.has('s5a'), true);
 
 			await page.goto(app.url + '/artists/ar6', { waitUntil: 'networkidle' });
@@ -159,11 +186,32 @@ describe('blacklists', () => {
 			saved = page.waitForResponse((response) => response.url().endsWith('/api/blacklist'));
 			await artistBlacklist.click();
 			await saved;
-			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), { method: 'unblacklist', id: null, artistId: 'ar6' });
+			assert.deepEqual(subsonic.state.blacklistCalls.at(-1), {
+				method: 'unblacklist',
+				id: null,
+				artistId: 'ar6',
+				albumId: null
+			});
 			assert.equal(subsonic.state.blacklisted.has('ar6'), false);
 		} finally {
 			subsonic.state.blacklisted.clear();
 			subsonic.state.blacklistCalls.length = 0;
+			await page.close();
+		}
+		assert.deepEqual(problems, []);
+	});
+
+	test('random albums omit blacklisted artists and albums', async () => {
+		const { page, problems } = await watchedPage();
+		subsonic.state.blacklisted.add('ar0');
+		subsonic.state.blacklisted.add('al1');
+		try {
+			await page.goto(app.url + '/albums?sort=random', { waitUntil: 'networkidle' });
+			assert.equal(await page.locator('a.card[href="/albums/al0"]').count(), 0);
+			assert.equal(await page.locator('a.card[href="/albums/al1"]').count(), 0);
+			assert.ok(await page.locator('a.card[href="/albums/al2"]').count());
+		} finally {
+			subsonic.state.blacklisted.clear();
 			await page.close();
 		}
 		assert.deepEqual(problems, []);
@@ -527,7 +575,7 @@ describe('a volume limit on the server', () => {
 	 * without the player, a share link and a listen-together guest, are held
 	 * to the same limit.
 	 */
-	test('halves what a full slider plays at, in the app, on a share link and for a guest', async () => {
+	test('applies the curved level and limit during crossfade, and limits shared playback', async () => {
 		const limited = await startApp({ subsonicUrl: subsonic.url, jellyfinUrl: jellyfin.url, env: { HEDDOHON_VOLUME_LIMIT: '50' } });
 		const view = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 		const visitor = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -540,7 +588,7 @@ describe('a volume limit on the server', () => {
 			});
 			assert.equal(signIn.status(), 303);
 			const saved = await view.request.patch(`${limited.url}/api/settings`, {
-				data: { volume: 1, transition: 'crossfade', crossfadeSeconds: 3, crossfadeWithinAlbum: true, installCardDismissed: true, aurora: 'off' },
+				data: { volume: 0.5, transition: 'crossfade', crossfadeSeconds: 3, crossfadeWithinAlbum: true, installCardDismissed: true, aurora: 'off' },
 				headers: { origin: limited.url }
 			});
 			assert.equal(saved.status(), 200);
@@ -573,13 +621,13 @@ describe('a volume limit on the server', () => {
 				const playing = [...document.querySelectorAll('audio')].filter(
 					(a) => !a.paused && a.currentTime > 0 && a.currentSrc.includes('/api/stream/')
 				);
-				return playing.length === 1 && playing[0].volume === 0.5;
+				return playing.length === 1 && playing[0].volume === 0.0625;
 			};
 			await page.waitForFunction(settled, null, { timeout: 8000 });
 			const heard = await page.evaluate(() => ({ together: window.__together, loudest: window.__loudest }));
 			assert.equal(heard.together, 2, 'no crossfade happened, so its ramps were not measured');
-			assert.ok(heard.loudest <= 0.5, `a track played at ${heard.loudest} under a limit of 0.5`);
-			assert.equal(await page.locator('[role="slider"][aria-label="Volume"]').getAttribute('aria-valuetext'), '100 percent');
+			assert.ok(heard.loudest <= 0.0625, `a track played at ${heard.loudest} with the slider at 50% and limit at 50%`);
+			assert.equal(await page.locator('[role="slider"][aria-label="Volume"]').getAttribute('aria-valuetext'), '50 percent');
 			assert.deepEqual(problems, []);
 			await page.close();
 
@@ -643,20 +691,20 @@ describe('a volume limit on the server', () => {
 			watch(shared);
 			await shared.goto(limited.url + made.path, { waitUntil: 'networkidle' });
 			const slider = shared.getByRole('slider', { name: 'Volume' });
-			// By the keyboard: half the slider is a quarter, under a limit of a half.
+			// Half the slider is cubed before the limit is applied.
 			await slider.focus();
 			await shared.keyboard.press('End');
 			await shared.waitForFunction((sel) => document.querySelector(`audio${sel}`)?.volume === 0.5, element);
 			for (let i = 0; i < 10; i++) await shared.keyboard.press('ArrowLeft');
 			assert.equal(await slider.getAttribute('aria-valuenow'), '0.5');
-			await shared.waitForFunction((sel) => document.querySelector(`audio${sel}`)?.volume === 0.25, element);
+			await shared.waitForFunction((sel) => document.querySelector(`audio${sel}`)?.volume === 0.0625, element);
 			// Muting keeps the level.
 			await shared.getByRole('button', { name: 'Mute' }).click();
 			await shared.getByRole('button', { name: 'Unmute' }).click();
 			assert.equal(await slider.getAttribute('aria-valuenow'), '0.5');
 			// Kept across a reload.
 			await shared.reload({ waitUntil: 'networkidle' });
-			await shared.waitForFunction((sel) => document.querySelector(`audio${sel}`)?.volume === 0.25, element, { timeout: 5000 });
+			await shared.waitForFunction((sel) => document.querySelector(`audio${sel}`)?.volume === 0.0625, element, { timeout: 5000 });
 			assert.equal(await shared.getByRole('slider', { name: 'Volume' }).getAttribute('aria-valuenow'), '0.5');
 			await shared.close();
 
@@ -665,7 +713,7 @@ describe('a volume limit on the server', () => {
 			const guest = await visitor.newPage();
 			watch(guest);
 			await guest.goto(limited.url + (await started.json()).party.url);
-			await guest.waitForFunction(() => document.querySelector('audio.together-audio')?.volume === 0.25, null, { timeout: 5000 });
+			await guest.waitForFunction(() => document.querySelector('audio.together-audio')?.volume === 0.0625, null, { timeout: 5000 });
 			await guest.close();
 
 			// Storage that throws: the page plays at the limit, and a change is not an error.
@@ -675,8 +723,8 @@ describe('a volume limit on the server', () => {
 			await plain.waitForFunction((sel) => document.querySelector(`audio${sel}`)?.volume === 0.5, element, { timeout: 5000 });
 			await plain.getByRole('slider', { name: 'Volume' }).focus();
 			await plain.keyboard.press('ArrowLeft');
-			// 0.95 of 0.5, within floating point.
-			await plain.waitForFunction((sel) => Math.abs((document.querySelector(`audio${sel}`)?.volume ?? 0) - 0.475) < 1e-6, element);
+			// 0.95 cubed, under the half-volume limit.
+			await plain.waitForFunction((sel) => Math.abs((document.querySelector(`audio${sel}`)?.volume ?? 0) - 0.95 ** 3 * 0.5) < 1e-6, element);
 			await plain.close();
 		} finally {
 			subsonic.state.audio = null;
@@ -922,6 +970,46 @@ describe('appears on', () => {
 			// The mock's albums are two tracks and six minutes, with no type from the server: singles.
 			assert.ok(shelf.headings.includes('Singles') && shelf.headings.indexOf('Singles') < shelf.headings.indexOf('Appears on'), `sections: ${shelf.headings}`);
 		} finally {
+			await page.close();
+		}
+		assert.deepEqual(problems, []);
+	});
+});
+
+describe('artist release sections', () => {
+	test('EP and single cards appear after opening an artist from a filtered artist list', async () => {
+		const { page, problems } = await watchedPage();
+		subsonic.state.releaseTypes.set('al0', ['EP']);
+		subsonic.state.releaseTypes.set('al0x', ['Single']);
+		try {
+			await page.goto(app.url + '/artists', { waitUntil: 'networkidle' });
+			await page.getByRole('searchbox', { name: 'Filter artists' }).fill('Artist 0000');
+			await page.waitForURL(/\/artists\?q=Artist\+0000$/);
+			await page.locator('a.card[href="/artists/ar0"]').click();
+			await page.waitForURL('**/artists/ar0');
+
+			const epCard = page.locator('main section').filter({
+				has: page.getByRole('heading', { name: 'EPs', exact: true })
+			}).locator('a.card[href="/albums/al0"]');
+			await epCard.scrollIntoViewIfNeeded();
+			await page.waitForFunction(() => {
+				const card = document.querySelector('a.card[href="/albums/al0"]');
+				const rise = card?.closest('.hh-rise');
+				return rise && getComputedStyle(rise).opacity === '1';
+			});
+
+			const singleCard = page.locator('main section').filter({
+				has: page.getByRole('heading', { name: 'Singles', exact: true })
+			}).locator('a.card[href="/albums/al0x"]');
+			await singleCard.scrollIntoViewIfNeeded();
+			await page.waitForFunction(() => {
+				const card = document.querySelector('a.card[href="/albums/al0x"]');
+				const rise = card?.closest('.hh-rise');
+				return rise && getComputedStyle(rise).opacity === '1';
+			});
+		} finally {
+			subsonic.state.releaseTypes.delete('al0');
+			subsonic.state.releaseTypes.delete('al0x');
 			await page.close();
 		}
 		assert.deepEqual(problems, []);

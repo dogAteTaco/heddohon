@@ -22,6 +22,7 @@ import { AudioChain } from './audiochain';
 import { coverUrl, streamUrl } from './format';
 import { radioStreamUrl } from './radio';
 import { fadeSeconds } from './transition';
+import { volumeGain } from './volume';
 
 type RepeatMode = 'off' | 'all' | 'one';
 
@@ -828,6 +829,12 @@ class Player {
 		this.#persist();
 	}
 
+	clearPlayed() {
+		if (this.index <= 0) return;
+		this.queue.splice(0, this.index);
+		this.index = 0;
+			this.#persist();
+	}
 	async jumpTo(position: number) {
 		if (position < 0 || position >= this.queue.length) return;
 		this.direction = position >= this.index ? 1 : -1;
@@ -1429,7 +1436,7 @@ class Player {
 		const incoming = this.#secondary;
 		if (!outgoing || !incoming) return this.#abandonCrossfade();
 
-		const level = (this.muted ? 0 : this.volume) * this.volumeLimit * this.#sleepGain();
+		const level = (this.muted ? 0 : volumeGain(this.volume)) * this.volumeLimit * this.#sleepGain();
 		const t = Math.min(1, (Date.now() - this.#fadeStartedAt) / (this.#fadeSeconds * 1000));
 		// Each side ramps to its own corrected level, so the join does not jump
 		// between two tracks mastered at different loudness.
@@ -1861,7 +1868,8 @@ class Player {
 		// arriving with every navigation re-ran it, its teardown detached the
 		// player, and every page change stopped the music.
 		untrack(() => {
-			const value = (this.muted ? 0 : this.volume) * this.volumeLimit * this.#sleepGain();
+			const value = (this.muted ? 0 : volumeGain(this.volume)) * this.volumeLimit * this.#sleepGain();
+
 			const chain = this.#chain;
 			if (chain) {
 				// Through the graph the elements play at full `volume`, and the level

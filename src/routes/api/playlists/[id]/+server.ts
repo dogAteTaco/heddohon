@@ -4,6 +4,7 @@ import { backendFor, UpstreamError } from '#lib/server/backends/index.ts';
 import { forgetSharedItems } from '#lib/server/shares.ts';
 import { refusedCredential } from '#lib/server/library.ts';
 import { smartFor } from '#lib/server/smartplaylists.ts';
+import { removePlaylistCover } from '#lib/server/playlist-covers.ts';
 
 const MAX_NAME = 200;
 
@@ -38,6 +39,7 @@ export const DELETE: RequestHandler = async ({ locals, params }) => {
 	if (!session) error(401, 'Not signed in');
 	try {
 		await backendFor(session.account.backend).deletePlaylist(session.credential, params.id);
+		await removePlaylistCover(session.account.id, params.id);
 		// Rules Heddohon kept for it would otherwise point at nothing.
 		await smartFor(session)?.forget(params.id);
 		forgetSharedItems(session.account.id);

@@ -17,6 +17,13 @@ declare global {
 		}
 		interface PageData {
 			account?: Account | null;
+			party?: {
+				url: string;
+				state: import('#lib/server/together.ts').PartyState | null;
+				queue: import('#lib/server/together.ts').QueueRow[];
+				queueTotal: number;
+				access: import('#lib/server/together.ts').PartyAccessMode;
+			} | null;
 			settings?: UserSettings;
 			sharing?: boolean;
 			downloads?: boolean;

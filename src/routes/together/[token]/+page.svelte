@@ -9,18 +9,18 @@
 	 * position, corrected when it has drifted more than 0.75 seconds.
 	 *
 	 * A visitor signed in on the host's music server joins as a member with the
-	 * same press: shown to the host by name, with a search of their own library
-	 * and an Add button on each result. Everyone sees what is up next and who
-	 * added it, and a member can take back a track of their own.
+	 * same press. Once the host allows additions, members and guests browse the
+	 * host's catalog and can add tracks, but only the host controls the queue.
 	 *
 	 * Where guests are switched on (`HEDDOHON_TOGETHER_GUESTS`, `data.guests`),
 	 * anyone else joins as a guest under a name they type, and otherwise only
-	 * listens. While the host lets
-	 * the party add, a guest looks through the host's library
-	 * (`TogetherLibrary`) and adds from it; `server/together-guests.ts` has how.
-	 * The artist and the album of what plays then open in that library.
+	 * listens. While the host lets the party add, all participants browse the
+	 * host's catalog (`TogetherLibrary`) and add from it. The artist and album
+	 * of what plays then open in that library.
 	 */
 	import { onMount, untrack } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { colorOfImage, DEFAULT_ARTWORK_COLOR, holdArtworkColor } from '#lib/client/artwork.ts';
 	import { formatDuration } from '#lib/client/format.ts';
 	import Reactions from '#lib/components/Reactions.svelte';
@@ -69,10 +69,6 @@
 	const asGuest = $derived(!mayAdd && data.guests);
 	let member = $state<MemberView | null>(null);
 	let removed = $state(false);
-	let query = $state('');
-	let results = $state<Song[]>([]);
-	let searched = $state(false);
-	let searching = $state(false);
 	let note = $state<{ text: string; failed: boolean } | null>(null);
 	/** What the host lets the party do; the event stream keeps it current. */
 	let access = $state<PartyAccessMode>(untrack(() => data.access));
@@ -82,10 +78,11 @@
 
 	const base = $derived(`/together/${encodeURIComponent(data.token)}`);
 	const queueUrl = $derived(mayAdd ? `${base}/queue` : `${base}/guest/queue`);
-	/** The guest's library, for the links on the artist and the album of what plays now. */
+	/** The host's catalog, for every participant while additions are allowed. */
 	let library = $state<ReturnType<typeof TogetherLibrary> | null>(null);
 	let libraryAt = $state<HTMLElement | null>(null);
-	const browsable = $derived(!!member && access === 'add' && !mayAdd);
+	const browsable = $derived(!!member && access === 'add');
+
 	async function showInLibrary(kind: 'artist' | 'album') {
 		if (!current || !library) return;
 		const target = kind === 'artist' ? { id: current.artistId ?? null, name: current.artist } : { id: current.albumId ?? null, name: current.album };
@@ -164,9 +161,8 @@
 		joined = true;
 		problem = null;
 		// Started before anything is awaited: the press is what lets the sound start.
-		const following = follow();
+		void follow();
 		await enrol();
-		await following;
 	}
 
 	/**
@@ -174,44 +170,36 @@
 	 * Asked again when the stream reopens: the server knows a member's page by
 	 * its stream.
 	 */
-	async function enrol() {
-		if (!joined || !listenerId) return;
-		if (!mayAdd) return asGuest ? enrolGuest() : undefined;
+	async function enrol(): Promise<boolean> {
+		if (!joined || !listenerId) return false;
+		if (!mayAdd) return asGuest ? enrolGuest() : false;
 		const response = await fetch(`${base}/join`, {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ listener: listenerId })
 		}).catch(() => null);
-		if (response?.ok) member = (await response.json()).member as MemberView;
+		if (response?.ok) {
+			member = (await response.json()).member as MemberView;
+			await goto('/');
+			return true;
+		}
+		if (response) problem = (await response.json().catch(() => null))?.message ?? 'You could not join this listening session.';
+		return false;
 	}
 
 	/** As `enrol`, for a guest: the name goes to the host, and the server keeps the guest's key in a cookie. */
-	async function enrolGuest() {
+	async function enrolGuest(): Promise<boolean> {
 		const response = await fetch(`${base}/guest`, {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ listener: listenerId, name: guestName })
 		}).catch(() => null);
-		if (response?.ok) member = (await response.json()).member as MemberView;
-		else if (response) problem = (await response.json().catch(() => null))?.message ?? 'You could not join under that name.';
-	}
-
-	async function search(event: SubmitEvent) {
-		event.preventDefault();
-		const wanted = query.trim();
-		if (wanted.length < 2) return;
-		searching = true;
-		note = null;
-		try {
-			const response = await fetch(`/api/search?q=${encodeURIComponent(wanted)}`);
-			if (!response.ok) throw new Error('search failed');
-			results = (await response.json()).songs as Song[];
-			searched = true;
-		} catch {
-			note = { text: 'The search did not come back. Try again.', failed: true };
-		} finally {
-			searching = false;
+		if (response?.ok) {
+			member = (await response.json()).member as MemberView;
+			return true;
 		}
+		if (response) problem = (await response.json().catch(() => null))?.message ?? 'You could not join under that name.';
+		return false;
 	}
 
 	async function add(song: Pick<Song, 'id' | 'title'>) {
@@ -223,14 +211,6 @@
 		note = response?.ok
 			? { text: `${song.title} was added.`, failed: false }
 			: { text: (await response?.json().catch(() => null))?.message ?? 'The track could not be added.', failed: true };
-	}
-
-	async function takeBack(row: QueueRow) {
-		await fetch(queueUrl, {
-			method: 'DELETE',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ entry: row.entry })
-		}).catch(() => undefined);
 	}
 
 	async function react(emoji: string) {
@@ -289,6 +269,7 @@
 			source.close();
 			audio?.pause();
 		});
+		if (mayAdd && page.url.searchParams.get('join') === '1') void join();
 		// Drift is checked each second between reports, which come every 15.
 		const drift = setInterval(() => {
 			position = expected();
@@ -415,39 +396,11 @@
 
 	{#if !ended && !removed}
 		<section class="next">
-			{#if member && access === 'add' && !mayAdd}
+			{#if browsable}
 				{#if note}<p class="note" class:failed={note.failed} role="status">{note.text}</p>{/if}
 				<div class="library-at" bind:this={libraryAt}>
 					<TogetherLibrary bind:this={library} {base} onadd={add} />
 				</div>
-			{:else if member && access === 'add'}
-				<form class="search" role="search" onsubmit={search}>
-					<input
-						class="hh-input"
-						type="search"
-						bind:value={query}
-						maxlength="200"
-						placeholder="Search your library for a track to add"
-						aria-label="Search your library"
-					/>
-					<button class="hh-button" disabled={searching}>Search</button>
-				</form>
-				{#if note}<p class="note" class:failed={note.failed} role="status">{note.text}</p>{/if}
-				{#if results.length > 0}
-					<ul class="rows found" aria-label="Search results">
-						{#each results as song (song.id)}
-							<li>
-								<span class="text">
-									<span class="title hh-truncate">{song.title}</span>
-									<span class="sub hh-truncate hh-muted">{song.artist ?? 'Unknown artist'}</span>
-								</span>
-								<button class="hh-button" onclick={() => add(song)} aria-label="Add {song.title} to the queue">Add</button>
-							</li>
-						{/each}
-					</ul>
-				{:else if searched}
-					<p class="hh-muted empty">Nothing found.</p>
-				{/if}
 			{/if}
 
 			<h2 class="hh-eyebrow">Up next</h2>
@@ -463,9 +416,6 @@
 									{row.artist ?? 'Unknown artist'}{#if row.by}{` · Added by ${row.by.id === member?.id ? 'you' : row.by.name}`}{/if}
 								</span>
 							</span>
-							{#if row.entry && member && row.by?.id === member.id}
-								<button class="hh-button" onclick={() => takeBack(row)} aria-label="Remove {row.title} from the queue">Remove</button>
-							{/if}
 						</li>
 					{/each}
 				</ol>
@@ -474,8 +424,6 @@
 		</section>
 	{/if}
 </main>
-
-<audio class="together-audio" bind:this={audio} preload="auto"></audio>
 
 <style>
 	/* The room behind the page, coloured from the cover as it loads. */
@@ -650,29 +598,12 @@
 		margin: 0;
 	}
 
-	.search {
-		display: flex;
-		gap: var(--space-2);
-	}
-
-	.search .hh-input {
-		flex: 1;
-		min-width: 0;
-	}
-
 	.rows {
 		display: grid;
 		gap: var(--space-2);
 		margin: 0;
 		padding: 0;
 		list-style: none;
-	}
-
-	/* 24 results at most: five and a half rows show, and the rest scroll, so what is up next stays in reach. */
-	.found {
-		max-height: 15rem;
-		overflow-y: auto;
-		padding-right: var(--space-2);
 	}
 
 	.rows li {
@@ -701,13 +632,6 @@
 
 	.note.failed {
 		color: var(--danger);
-	}
-
-	.next .hh-button {
-		flex: none;
-		padding: 0.4rem 0.8rem;
-		border-radius: var(--r-md);
-		font-size: 0.8125rem;
 	}
 
 	@media (max-width: 44rem) {

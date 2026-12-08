@@ -407,31 +407,31 @@ describe('settings', () => {
 		}
 	});
 
-	test('an account starts in the deployment\'s theme, Terminal unless it is set, and the sign-in page is drawn in it', async () => {
+	test('an account starts in the deployment\'s theme, Liquid unless it is set, and the sign-in page is drawn in it', async () => {
 		const colours = async (base, query) => {
 			const manifest = await (await fetch(`${base}/manifest.webmanifest${query}`)).json();
 			return [manifest.theme_color, manifest.background_color];
 		};
 		// Without the variable, which the harness otherwise sets.
-		const terminal = await startApp({ subsonicUrl: subsonic.url, jellyfinUrl: jellyfin.url, env: { HEDDOHON_DEFAULT_THEME: '' } });
+		const liquid = await startApp({ subsonicUrl: subsonic.url, jellyfinUrl: jellyfin.url, env: { HEDDOHON_DEFAULT_THEME: '' } });
 		try {
-			assert.match((await new Client(terminal.url).page('/login')).html, /data-theme="terminal"/);
-			const client = new Client(terminal.url);
+			assert.match((await new Client(liquid.url).page('/login')).html, /data-theme="dark"/);
+			const client = new Client(liquid.url);
 			await client.signIn({ username: 'testuser', password: 'testpass', backend: 'subsonic' });
-			assert.equal((await (await client.json('/api/settings', 'PATCH', {})).json()).theme, 'terminal');
+			assert.equal((await (await client.json('/api/settings', 'PATCH', {})).json()).theme, 'dark');
 			const head = async () => (await client.page('/albums')).html.split('</head>')[0];
-			assert.match(await head(), /data-theme="terminal"/);
-			assert.match(await head(), /name="theme-color" content="#08090a"/);
+			assert.match(await head(), /data-theme="dark"/);
+			assert.match(await head(), /name="theme-color" content="#0b0c0f"/);
 			assert.match(await head(), /rel="manifest" href="\/manifest\.webmanifest"/);
-			assert.deepEqual(await colours(terminal.url, ''), ['#08090a', '#08090a']);
+			assert.deepEqual(await colours(liquid.url, ''), ['#0b0c0f', '#0b0c0f']);
 
 			// Another theme is asked for by name, since the manifest is fetched without a cookie.
-			await client.json('/api/settings', 'PATCH', { theme: 'dark' });
-			assert.match(await head(), /rel="manifest" href="\/manifest\.webmanifest\?theme=dark"/);
-			assert.deepEqual(await colours(terminal.url, '?theme=dark'), ['#0b0c0f', '#0b0c0f']);
-			assert.deepEqual(await colours(terminal.url, '?theme=%22%3E'), ['#08090a', '#08090a'], 'anything else is the default theme\'s');
+			await client.json('/api/settings', 'PATCH', { theme: 'terminal' });
+			assert.match(await head(), /rel="manifest" href="\/manifest\.webmanifest\?theme=terminal"/);
+			assert.deepEqual(await colours(liquid.url, '?theme=terminal'), ['#08090a', '#08090a']);
+			assert.deepEqual(await colours(liquid.url, '?theme=%22%3E'), ['#0b0c0f', '#0b0c0f'], 'anything else is the default theme\'s');
 		} finally {
-			await terminal.stop();
+			await liquid.stop();
 		}
 
 		const paper = await startApp({ subsonicUrl: subsonic.url, jellyfinUrl: jellyfin.url, env: { HEDDOHON_DEFAULT_THEME: 'Paper' } });
@@ -819,6 +819,36 @@ describe('artists', () => {
 		const last = await user.page('/artists?page=3');
 		assert.match(last.html, /Artist 0249/);
 		assert.ok(!last.html.includes('Artist 0199'));
+	});
+
+	test('the infinite-scroll endpoint returns the next page from the same name-sorted list', async () => {
+		const response = await user.request('/api/artists?page=2');
+		assert.equal(response.status, 200);
+		const result = await response.json();
+		assert.equal(result.page, 2);
+		assert.equal(result.items.length, 100);
+		assert.equal(result.items[0].name, 'Artist 0100');
+		assert.equal(result.items.at(-1).name, 'Artist 0199');
+		assert.equal(result.hasNext, true);
+	});
+
+	test('names with a leading A are grouped and ordered under A', async () => {
+		await asFreshAccount('artist-sort', async (client) => {
+			subsonic.state.artistNames.set(0, 'A Perfect Circle');
+			subsonic.state.artistNames.set(1, 'A Day to Remember');
+			subsonic.state.artistNames.set(2, 'The Beatles');
+			try {
+				const { html } = await client.page('/artists');
+				const groupA = html.match(/<section class="group" id="letter-A"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? '';
+				assert.match(groupA, /A Day to Remember/);
+				assert.match(groupA, /A Perfect Circle/);
+				assert.ok(groupA.indexOf('A Day to Remember') < groupA.indexOf('A Perfect Circle'));
+				assert.match(html.match(/<section class="group" id="letter-B"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? '', /The Beatles/);
+				assert.doesNotMatch(html, /id="letter-D"|id="letter-P"/);
+			} finally {
+				subsonic.state.artistNames.clear();
+			}
+		});
 	});
 
 	test('the filter searches the whole library, not the page', async () => {
@@ -1522,14 +1552,47 @@ describe('playback on another browser', () => {
 			const started = await client.json('/api/together', 'POST', {});
 			assert.equal(started.status, 200, explain('listening together would not start'));
 			const { party } = await started.json();
-			assert.equal(party.access, 'listen', 'a party started letting the link add');
-			if (access === 'listen') return { client, party };
+			assert.equal(party.access, 'add', 'a new party did not let members add tracks');
+			if (access === 'add') return { client, party };
 			const set = await client.json('/api/together/access', 'POST', { access });
-			assert.equal(set.status, 200, explain('the host could not let the party add'));
+			assert.equal(set.status, 200, explain('the host could not change party access'));
 			return { client, party: (await set.json()).party };
 		};
 		const report = (client, state) => client.json('/api/together/state', 'POST', { state });
 		const song = (id, extra = {}) => ({ songId: id, title: `Song ${id.slice(1)}`, artist: 'Artist', album: 'Album', coverArt: 'al-3', duration: 180, position: 10, playing: true, ...extra });
+
+		test('live parties are discoverable by compatible accounts when they are not currently listening', async () => {
+			const { client, party } = await host();
+			try {
+				assert.deepEqual((await (await client.json('/api/together/live')).json()).parties, [], 'the host saw its own party as joinable');
+
+				const viewer = await signedIn('seconduser', 'secondpass');
+				const response = await viewer.json('/api/together/live');
+				assert.equal(response.status, 200, explain('live parties could not be listed'));
+				assert.deepEqual((await response.json()).parties, [
+					{ url: party.url, hostName: 'testuser', listeners: 0 }
+				]);
+
+				const otherBackend = new Client(app.url);
+				await otherBackend.signIn({ username: 'jfuser', password: 'jfpass', backend: 'jellyfin' });
+				assert.deepEqual((await (await otherBackend.json('/api/together/live')).json()).parties, []);
+				assert.equal((await new Client(app.url).json('/api/together/live')).status, 401);
+
+				const joined = await member(party);
+				try {
+					assert.deepEqual((await (await joined.client.json('/api/together/live')).json()).parties, [], 'an active member saw the party as joinable');
+					await joined.stream.cancel();
+					await joined.stream.closed;
+					assert.deepEqual((await (await joined.client.json('/api/together/live')).json()).parties, [
+						{ url: party.url, hostName: 'testuser', listeners: 0 }
+					], 'the member could not find the party again after leaving');
+				} finally {
+					await joined.stream.cancel();
+				}
+			} finally {
+				await client.json('/api/together', 'DELETE', {});
+			}
+		});
 
 		test('a visitor with no account follows what the host plays, and may play only that', async () => {
 			const { client, party } = await host();
@@ -1645,6 +1708,29 @@ describe('playback on another browser', () => {
 		/** Additions are held to one every 2 seconds per member. */
 		const gap = () => new Promise((done) => setTimeout(done, 2100));
 
+		test("a joined member browses the host's catalog and artwork, and loses both when the host closes additions", async () => {
+			const { client, party } = await host();
+			const memberClient = await signedIn('seconduser', 'secondpass');
+			const stream = await listen(memberClient, `${party.url}/events`);
+			try {
+				assert.equal((await memberClient.request(`${party.url}/library?view=artists`)).status, 403, 'an unjoined account browsed the library');
+				const joined = await memberClient.json(`${party.url}/join`, 'POST', { listener: stream.id });
+				assert.equal(joined.status, 200);
+
+				const found = await (await memberClient.request(`${party.url}/library?view=search&q=Artist%200003`)).json();
+				assert.equal(found.songs[0].id, 's3a');
+				assert.equal(typeof found.songs[0].coverArt, 'string', 'the host catalog did not include cover metadata');
+				assert.equal((await memberClient.request(`${party.url}/cover?art=${encodeURIComponent(found.songs[0].coverArt)}`)).status, 200);
+
+				assert.equal((await client.json('/api/together/access', 'POST', { access: 'listen' })).status, 200);
+				assert.equal((await memberClient.request(`${party.url}/library?view=artists`)).status, 403, 'the library stayed open after the host closed additions');
+				assert.equal((await memberClient.request(`${party.url}/cover?art=${encodeURIComponent(found.songs[0].coverArt)}`)).status, 403, 'library artwork stayed open after the host closed additions');
+			} finally {
+				stream.cancel();
+				await client.json('/api/together', 'DELETE', {});
+			}
+		});
+
 		test("a member's track reaches the host's browser, and is shown as theirs where the host's queue has it", async () => {
 			const { client, party } = await host();
 			const hosting = await listen(client, `${party.url}/events`);
@@ -1685,7 +1771,7 @@ describe('playback on another browser', () => {
 				// Played or removed by the host, it is let go.
 				await upcoming(client, 1, ['s3b']);
 				assert.deepEqual((await queued(guest, (now) => now.queue.length === 1)).queue[0].by, null);
-				assert.equal((await second.client.json(`${party.url}/queue`, 'DELETE', { entry })).status, 404);
+				assert.equal((await second.client.json(`${party.url}/queue`, 'DELETE', { entry })).status, 403);
 			} finally {
 				hosting.cancel();
 				guest.cancel();
@@ -1731,7 +1817,7 @@ describe('playback on another browser', () => {
 			}
 		});
 
-		test("a track the host's account cannot read is refused, and so is one the member's cannot", async () => {
+		test("the party can add only tracks the host's account can read", async () => {
 			const { client, party } = await host();
 			const second = await member(party);
 			subsonic.state.hidden.set('testuser', new Set(['s6a']));
@@ -1741,12 +1827,30 @@ describe('playback on another browser', () => {
 				assert.equal(unread.status, 404);
 				assert.equal((await unread.json()).message, "Not in the host's library");
 				await gap();
-				const own = await add(second.client, party, 's7a');
-				assert.equal(own.status, 404);
-				assert.equal((await own.json()).message, 'Not in your library');
+				const readableToHost = await add(second.client, party, 's7a');
+				assert.equal(readableToHost.status, 200, 'a member could not add a track from the shared host catalog');
 				assert.equal((await add(second.client, party, 'x'.repeat(256))).status, 400);
 			} finally {
 				subsonic.state.hidden.clear();
+				second.stream.cancel();
+				await client.json('/api/together', 'DELETE', {});
+			}
+		});
+
+		test('a member can add a bounded batch of tracks with one rate-limit slot', async () => {
+			const { client, party } = await host();
+			const second = await member(party);
+			try {
+				const response = await second.client.json(`${party.url}/queue`, 'POST', { songIds: ['s8a', 's8b'] });
+				assert.equal(response.status, 200);
+				assert.equal((await response.json()).entries.length, 2);
+				assert.equal((await add(second.client, party, 's8a')).status, 429, 'a batch did not consume the member rate limit');
+				assert.equal(
+					(await second.client.json(`${party.url}/queue`, 'POST', { songIds: Array.from({ length: 51 }, () => 's8a') })).status,
+					400,
+					'a batch exceeded its 50-track limit'
+				);
+			} finally {
 				second.stream.cancel();
 				await client.json('/api/together', 'DELETE', {});
 			}
@@ -1770,7 +1874,7 @@ describe('playback on another browser', () => {
 			}
 		});
 
-		test('a member takes back their own track only, and a member the host removes is out for the rest of the party', async () => {
+		test('only the host can remove a queue addition, and a member the host removes is out for the rest of the party', async () => {
 			subsonic.state.others.set('thirduser', 'thirdpass');
 			const { client, party } = await host();
 			const hosting = await listen(client, `${party.url}/events`);
@@ -1780,18 +1884,16 @@ describe('playback on another browser', () => {
 			const idle = await listen(second.client, `${party.url}/events`);
 			try {
 				const first = (await (await add(second.client, party, 's9a')).json()).entry;
-				assert.equal((await third.client.json(`${party.url}/queue`, 'DELETE', { entry: first })).status, 404, "another member's track was taken back");
-				// Not in the host's queue yet: it is dropped where it waits.
-				assert.equal((await second.client.json(`${party.url}/queue`, 'DELETE', { entry: first })).status, 200);
-				assert.equal((await queued(third.stream, (now) => now.total === 0)).queue.length, 0);
+				assert.equal((await third.client.json(`${party.url}/queue`, 'DELETE', { entry: first })).status, 403, "another member removed the addition");
+				assert.equal((await second.client.json(`${party.url}/queue`, 'DELETE', { entry: first })).status, 403, 'a member removed their addition');
+				assert.equal((await queued(third.stream, (now) => now.total === 1)).queue[0].entry, first, 'the addition disappeared before the host removed it');
 
 				await gap();
 				const kept = (await (await add(second.client, party, 's9b')).json()).entry;
 				const waits = (await (await add(third.client, party, 's9a')).json()).entry;
 				await upcoming(client, 2, ['s9b']);
 				// In the host's queue: the host's browser is told to take it out.
-				assert.equal((await second.client.json(`${party.url}/queue`, 'DELETE', { entry: kept })).status, 200);
-				assert.deepEqual(await hosting.next('remove'), { entry: kept });
+				assert.equal((await second.client.json(`${party.url}/queue`, 'DELETE', { entry: kept })).status, 403);
 
 				assert.equal((await third.client.json('/api/together/members', 'DELETE', { member: second.member.id })).status, 404, 'a member removed a member');
 				assert.equal((await client.json('/api/together/members', 'DELETE', { member: second.member.id })).status, 200);
@@ -1834,6 +1936,40 @@ describe('playback on another browser', () => {
 			return { client, stream, member: (await joined.json()).member };
 		};
 		const browse = (client, party, params) => client.request(`${party.url}/library?${new URLSearchParams(params)}`);
+
+		test('joined members and guests can control only the current shared queue while additions are allowed', async () => {
+			const { client, party } = await host();
+			const hosting = await listen(client, `${party.url}/events`);
+			const second = await member(party);
+			const guest = await asGuest(party);
+			const stranger = new Client(app.url);
+			const send = (who, command) => who.json(`${party.url}/control`, 'POST', command);
+			const move = { action: 'move', songId: 's3a', queue: ['s3b', 's4a'], from: 0, to: 1 };
+			try {
+				await report(client, song('s3a'));
+				await upcoming(client, 0, move.queue);
+				assert.equal((await send(stranger, move)).status, 403);
+				assert.equal((await send(second.client, { ...move, to: 5 })).status, 400);
+				assert.equal((await send(second.client, { ...move, queue: ['s4a', 's3b'] })).status, 409);
+
+				for (const [who, command] of [[second.client, move], [guest.client, { action: 'skip', songId: 's3a', queue: move.queue }]]) {
+					const request = send(who, command);
+					const event = await hosting.next('control');
+					assert.deepEqual(event.command, command);
+					assert.equal((await second.client.json('/api/together/control', 'POST', { id: event.id, applied: true })).status, 404);
+					assert.equal((await client.json('/api/together/control', 'POST', { id: event.id, applied: true })).status, 200);
+					assert.equal((await request).status, 200);
+				}
+				await client.json('/api/together/access', 'POST', { access: 'listen' });
+				assert.equal((await send(second.client, move)).status, 403);
+				assert.equal((await send(guest.client, move)).status, 403);
+			} finally {
+				second.stream.cancel();
+				guest.stream.cancel();
+				hosting.cancel();
+				await client.json('/api/together', 'DELETE', {});
+			}
+		});
 
 		test('a party only listens until the host lets it add, and the switch reaches everyone at once', async () => {
 			const { client, party } = await host('listen');
@@ -1886,7 +2022,7 @@ describe('playback on another browser', () => {
 				const found = await (await browse(guest.client, party, { view: 'search', q: 'Artist 0003' })).json();
 				assert.deepEqual(Object.keys(found), ['songs', 'albums', 'artists']);
 				assert.equal(found.songs[0].id, 's3a');
-				assert.deepEqual(Object.keys(found.songs[0]).sort(), ['album', 'albumId', 'artist', 'artistId', 'disc', 'duration', 'id', 'title', 'track'], 'more of a track was sent than the page needs');
+				assert.deepEqual(Object.keys(found.songs[0]).sort(), ['album', 'albumId', 'artist', 'artistId', 'coverArt', 'disc', 'duration', 'id', 'title', 'track'], 'more of a track was sent than the page needs');
 				const { artists } = await (await browse(guest.client, party, { view: 'artists' })).json();
 				assert.ok(artists.length > 0 && artists.every((artist) => !('starred' in artist)));
 				const { albums } = await (await browse(guest.client, party, { view: 'artist', id: 'ar3' })).json();
@@ -1922,8 +2058,8 @@ describe('playback on another browser', () => {
 				const again = await listen(guest.client, `${party.url}/events`);
 				const rejoined = await (await guest.client.json(`${party.url}/guest`, 'POST', { listener: again.id, name: 'Mila' })).json();
 				assert.equal(rejoined.member.id, guest.member.id);
-				assert.equal((await guest.client.json(`${party.url}/guest/queue`, 'DELETE', { entry })).status, 200);
-				assert.equal((await stranger.json(`${party.url}/guest/queue`, 'DELETE', { entry })).status, 404);
+				assert.equal((await guest.client.json(`${party.url}/guest/queue`, 'DELETE', { entry })).status, 403);
+				assert.equal((await stranger.json(`${party.url}/guest/queue`, 'DELETE', { entry })).status, 403);
 
 				// Removed by the host, the stream ends and the cookie no longer lets the guest in.
 				assert.equal((await client.json('/api/together/members', 'DELETE', { member: guest.member.id })).status, 200);

@@ -14,7 +14,7 @@ import { subsonic, app, browser, context, pickLabel, optionsOf, shown, watchedPa
 setUpSuite();
 
 describe('the artists page', () => {
-	test('scrolls to the top when changing pages', async () => {
+	test('loads the next artist slice as the page scrolls', async () => {
 		const { page, problems } = await watchedPage();
 		try {
 			await page.goto(app.url + '/artists', { waitUntil: 'networkidle' });
@@ -27,15 +27,15 @@ describe('the artists page', () => {
 			});
 			assert.ok(await content.evaluate((element) => element.scrollTop > 0), 'the artists page did not scroll');
 
-			await page.evaluate(() => {
-				const link = document.createElement('a');
-				link.href = '/artists?page=2';
-				document.body.append(link);
-				link.click();
-				link.remove();
+			const nextPage = page.waitForResponse(
+				(response) => new URL(response.url()).pathname === '/api/artists' && new URL(response.url()).searchParams.get('page') === '2'
+			);
+			await content.evaluate((element) => {
+				element.scrollTop = element.scrollHeight;
 			});
-			await page.waitForURL(/\/artists\?page=2$/);
-			await page.waitForFunction(() => document.querySelector('main.content')?.scrollTop === 0);
+			await nextPage;
+			await page.getByText('Artist 0100', { exact: true }).waitFor();
+			assert.equal(new URL(page.url()).pathname, '/artists', 'loading more artists should not navigate away');
 		} finally {
 			await page.close();
 		}
@@ -58,6 +58,30 @@ describe('the Something different section', () => {
 			await section.getByRole('button', { name: 'Add all shown songs to queue' }).click();
 			await page.waitForFunction(
 				() => document.querySelector('aside.panel button[aria-label="Queue"] .count')?.textContent === '4'
+			);
+		} finally {
+			await page.close();
+		}
+		assert.deepEqual(problems, []);
+	});
+});
+
+describe('the home shelves', () => {
+	test('reveals On repeat after navigating from Artists and scrolling to it', async () => {
+		const { page, problems } = await watchedPage();
+		try {
+			await page.goto(app.url + '/artists', { waitUntil: 'networkidle' });
+			await page.locator('nav.rail a.brand').click();
+			await page.getByRole('heading', { name: 'Your library' }).waitFor();
+
+			const shelf = page.locator('section.shelf').filter({ has: page.getByRole('heading', { name: 'On repeat' }) });
+			await shelf.waitFor();
+			await shelf.scrollIntoViewIfNeeded();
+			const rise = shelf.locator('.hh-rise');
+			await page.waitForFunction(
+				(element) => getComputedStyle(element).opacity === '1',
+				await rise.elementHandle(),
+				{ timeout: 5000 }
 			);
 		} finally {
 			await page.close();
@@ -1056,8 +1080,9 @@ describe('playing across page changes', () => {
 				['rail Playlists', () => rail('Playlists').click(), /\/playlists$/],
 				['a playlist card', () => page.locator('main a[href="/playlists/pl1"]').first().click(), /\/playlists\/pl1$/],
 				['rail Favourites', () => rail('Favourites').click(), /\/favourites/],
-				['rail Search', () => rail('Search').click(), /\/search$/],
 				['rail Home', () => rail('Home').click(), /\/$/],
+				['home search field', () => page.getByRole('link', { name: 'Search albums, artists and tracks' }).click(), /\/search$/],
+				['rail Home after search', () => rail('Home').click(), /\/$/],
 				['a home card', () => page.locator('main a[href^="/albums/al"]').first().click(), /\/albums\/al\d+$/],
 				['back', () => page.goBack(), /\/$/],
 				['rail Settings', () => page.locator('nav.rail a[href="/settings"]').click(), /\/settings$/],
@@ -1069,6 +1094,9 @@ describe('playing across page changes', () => {
 				await go();
 				await page.waitForURL(url);
 				await page.waitForLoadState('networkidle');
+				if (where === 'home search field') {
+					await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Search your library');
+				}
 				await assertPlaying(page, where);
 			}
 			assert.equal(restores.length, count, `the player was attached again ${restores.length - count} times`);

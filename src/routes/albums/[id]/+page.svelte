@@ -5,6 +5,7 @@
 	import HeroTitle from '#lib/components/HeroTitle.svelte';
 	import Sleeve from '#lib/components/Sleeve.svelte';
 	import FavouriteButton from '#lib/components/FavouriteButton.svelte';
+	import BlacklistButton from '#lib/components/BlacklistButton.svelte';
 	import MixButton from '#lib/components/MixButton.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { page } from '$app/state';
@@ -20,6 +21,7 @@
 	import { ALBUM_HERO_COVER_SIZE, formatLongDuration } from '#lib/client/format.ts';
 	import { ambience } from '#lib/client/ambience.svelte.ts';
 	import { addSongsToPlaylist } from '#lib/client/playlists.svelte.ts';
+	import { together } from '#lib/client/together.svelte.ts';
 	import { heroSweep, motion } from '#lib/client/motion.ts';
 	import type { PageData } from './$types';
 
@@ -130,99 +132,121 @@
 			</p>
 
 			<div class="controls">
-				<div class="badge-row">
+				{#if releaseQuality || !page.data.party}
+					<div class="badge-row">
 					{#if releaseQuality}
 						<QualityBadge quality={releaseQuality} />
 					{/if}
-					{#if page.data.ratings}
-						<RatingStars id={album.id} kind="album" rating={album.rating} />
+					{#if !page.data.party}
+						{#if page.data.ratings}
+							<RatingStars id={album.id} kind="album" rating={album.rating} />
+						{/if}
+						<span class="favourite"><FavouriteButton id={album.id} kind="album" starred={album.starred} size={20} labelled /></span>
+						{#if page.data.blacklisting}
+							<BlacklistButton id={album.id} kind="album" blacklisted={album.blacklisted} labelled />
+						{/if}
+						{#if page.data.sharing}
+							<button
+								class="share"
+								onclick={() =>
+									shareComposer.open({
+										kind: 'album',
+										id: album.id,
+										title: album.name,
+										subtitle: album.artist,
+										coverArt: album.coverArt
+									})}
+								aria-label="Share a link to this album"
+								title="Share"
+							>
+								<Icon name="share" size={18} />
+								<span class="share-label" aria-hidden="true">share</span>
+							</button>
+						{/if}
 					{/if}
-					<span class="favourite"><FavouriteButton id={album.id} kind="album" starred={album.starred} size={20} labelled /></span>
-					{#if page.data.sharing}
-						<button
-							class="share"
-							onclick={() =>
-								shareComposer.open({
-									kind: 'album',
-									id: album.id,
-									title: album.name,
-									subtitle: album.artist,
-									coverArt: album.coverArt
-								})}
-							aria-label="Share a link to this album"
-							title="Share"
-						>
-							<Icon name="share" size={18} />
-							<span class="share-label" aria-hidden="true">share</span>
-						</button>
-					{/if}
-				</div>
+					</div>
+				{/if}
 
 				<div class="actions">
-					<button
-						class="hh-button hh-button--primary"
-						onclick={() => player.playNow(album.songs)}
-						disabled={album.songs.length === 0}
-						aria-label="Play"
-						title="Play"
-					>
-						<Icon name="play" size={16} />
-						<span class="label">Play</span>
-					</button>
-					<button
-						class="hh-button"
-						onclick={() => player.playShuffled(album.songs)}
-						disabled={album.songs.length < 2}
-						aria-label="Shuffle"
-						title="Shuffle"
-					>
-						<Icon name="shuffle" size={16} />
-						<span class="label">Shuffle</span>
-					</button>
-					<button
-						class="hh-button"
-						onclick={() => player.addToQueue(album.songs)}
-						disabled={album.songs.length === 0}
-						data-wide
-						aria-label="Add to queue"
-						title="Add to queue"
-					>
-						<Icon name="queue" size={16} />
-						<span class="label">Queue</span>
-					</button>
-					<button
-						class="hh-button"
-						onclick={() => addSongsToPlaylist(album.songs, album.name)}
-						disabled={album.songs.length === 0}
-						data-wide
-						aria-label="Add to playlist"
-						title="Add to playlist"
-					>
-						<Icon name="plus" size={16} />
-						<span class="label">Add to playlist</span>
-					</button>
-					<MixButton of="album" id={album.id} />
-					<!-- On a phone, in place of the three before it: the album's menu, with the rating and Share. -->
-					<button
-						class="hh-button more"
-						onclick={(event) =>
-							contextMenu.openFrom(event.currentTarget, {
-								kind: 'album',
-								album: {
-									id: album.id,
-									name: album.name,
-									artist: album.artist ?? null,
-									artistId: album.artistId ?? null,
-									coverArt: album.coverArt ?? null,
-									rating: album.rating ?? null
-								}
-							}, event.detail === 0)}
-						aria-label="More"
-						aria-haspopup="menu"
-						title="More"
-					>
-						<Icon name="more" size={16} />
-					</button>
+					{#if page.data.party}
+						{#if page.data.party.access === 'add' && album.songs.length > 0}
+							<button
+								class="hh-button"
+								onclick={() => void together.addMany(album.songs)}
+								aria-label="Add album to the listening party queue"
+								title="Add to party queue"
+							>
+								<Icon name="queue" size={16} />
+								<span class="label">Add to party queue</span>
+							</button>
+						{/if}
+					{:else}
+						<button
+							class="hh-button hh-button--primary"
+							onclick={() => player.playNow(album.songs)}
+							disabled={album.songs.length === 0}
+							aria-label="Play"
+							title="Play"
+						>
+							<Icon name="play" size={16} />
+							<span class="label">Play</span>
+						</button>
+						<button
+							class="hh-button"
+							onclick={() => player.playShuffled(album.songs)}
+							disabled={album.songs.length < 2}
+							aria-label="Shuffle"
+							title="Shuffle"
+						>
+							<Icon name="shuffle" size={16} />
+							<span class="label">Shuffle</span>
+						</button>
+						<button
+							class="hh-button"
+							onclick={() => player.addToQueue(album.songs)}
+							disabled={album.songs.length === 0}
+							data-wide
+							aria-label="Add to queue"
+							title="Add to queue"
+						>
+							<Icon name="queue" size={16} />
+							<span class="label">Queue</span>
+						</button>
+						<button
+							class="hh-button"
+							onclick={() => addSongsToPlaylist(album.songs, album.name)}
+							disabled={album.songs.length === 0}
+							data-wide
+							aria-label="Add to playlist"
+							title="Add to playlist"
+						>
+							<Icon name="plus" size={16} />
+							<span class="label">Add to playlist</span>
+						</button>
+						<MixButton of="album" id={album.id} />
+						<!-- On a phone, in place of the three before it: the album's menu, with the rating and Share. -->
+						<button
+							class="hh-button more"
+							onclick={(event) =>
+								contextMenu.openFrom(event.currentTarget, {
+									kind: 'album',
+									album: {
+										id: album.id,
+										name: album.name,
+										artist: album.artist ?? null,
+										artistId: album.artistId ?? null,
+										coverArt: album.coverArt ?? null,
+										blacklisted: album.blacklisted,
+										rating: album.rating ?? null
+									}
+								}, event.detail === 0)}
+							aria-label="More"
+							aria-haspopup="menu"
+							title="More"
+						>
+							<Icon name="more" size={16} />
+						</button>
+					{/if}
 				</div>
 			</div>
 		</div>

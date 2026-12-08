@@ -23,8 +23,8 @@
 
 	// The choices of the selects below, as each names them.
 	const THEMES = [
-		{ value: 'terminal', label: 'Terminal' },
 		{ value: 'dark', label: 'Liquid' },
+		{ value: 'terminal', label: 'Terminal' },
 		{ value: 'light', label: 'Paper' },
 		{ value: 'phosphor', label: 'Phosphor' }
 	] as const;

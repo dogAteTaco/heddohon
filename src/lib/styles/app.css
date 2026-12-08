@@ -707,23 +707,26 @@ html {
 	color: var(--text-strong);
 }
 
-/*
- * No scrollbars.
- *
- * Every scrolling region is inside a floating panel, where a bar down the edge
- * crosses the pane's rounded corner. Wheel, trackpad, touch and keyboard
- * scrolling are untouched, and the regions that need a tab stop have one.
- *
- * The cost: a scrollbar is the only sign that a region scrolls, and the only
- * way to scroll it with a pointer alone. Someone who cannot use a wheel or a
- * swipe needs the keyboard.
- */
+/* Keep scrollbars visible so long pages and panels can be moved quickly by pointer. */
 * {
-	scrollbar-width: none;
+	scrollbar-width: thin;
+	scrollbar-color: var(--text-faint) transparent;
 }
 
 *::-webkit-scrollbar {
-	display: none;
+	width: 10px;
+	height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+	border: 2px solid transparent;
+	border-radius: 999px;
+	background: var(--text-faint);
+	background-clip: padding-box;
 }
 
 

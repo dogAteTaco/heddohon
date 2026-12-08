@@ -7,14 +7,18 @@
 	import Sleeve from '#lib/components/Sleeve.svelte';
 	import SmartPlaylistEditor from '#lib/components/SmartPlaylistEditor.svelte';
 	import TrackList from '#lib/components/TrackList.svelte';
+	import PlaylistSuggestions from '#lib/components/PlaylistSuggestions.svelte';
 	import { formatLongDuration } from '#lib/client/format.ts';
+	import { squareJpeg } from '#lib/client/image.ts';
 	import { player } from '#lib/client/player.svelte.ts';
 	import {
 		addSongsToPlaylist,
+		clearPlaylistCover,
 		deletePlaylist,
 		moveTrack,
 		removeTracks,
 		renamePlaylist,
+		setPlaylistCover,
 		setPlaylistPublic,
 		setPlaylistRules
 	} from '#lib/client/playlists.svelte.ts';
@@ -29,9 +33,22 @@
 	const sweep = heroSweep();
 
 	const playlist = $derived(data.playlist);
+	let coverArtOverride = $state<string | null | undefined>(undefined);
+	const shownCoverArt = $derived(coverArtOverride === undefined ? playlist.coverArt : coverArtOverride);
+	const hasCustomCover = $derived(shownCoverArt?.startsWith('hh-playlist-cover:') ?? false);
+	let appendedSongs = $state<Song[]>([]);
+	const pageSongs = $derived([...playlist.songs, ...appendedSongs]);
 	const totalDuration = $derived(
-		playlist.duration ?? playlist.songs.reduce((sum, song) => sum + song.duration, 0)
+		playlist.duration === null
+			? pageSongs.reduce((sum, song) => sum + song.duration, 0)
+			: playlist.duration + appendedSongs.reduce((sum, song) => sum + song.duration, 0)
 	);
+
+	async function reloadPlaylist() {
+		await refreshAll();
+		appendedSongs = [];
+		coverArtOverride = undefined;
+	}
 
 	let renaming = $state(false);
 	let draftName = $state('');
@@ -39,6 +56,9 @@
 	let error = $state<string | null>(null);
 	let confirmingDelete = $state(false);
 	let field = $state<HTMLInputElement | null>(null);
+	let coverFile = $state<HTMLInputElement | null>(null);
+	let coverBusy = $state(false);
+	let coverError = $state<string | null>(null);
 
 	$effect(() => {
 		if (renaming) field?.focus();
@@ -64,7 +84,7 @@
 		try {
 			await renamePlaylist(playlist.id, next);
 			renaming = false;
-			await refreshAll();
+			await reloadPlaylist();
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'Could not rename this playlist';
 		} finally {
@@ -86,9 +106,9 @@
 			for (let at = 0; at < highestFirst.length; at += 1000) {
 				await removeTracks(playlist.id, highestFirst.slice(at, at + 1000));
 			}
-			await refreshAll();
+			await reloadPlaylist();
 		} catch (err) {
-			await refreshAll();
+			await reloadPlaylist();
 			error = err instanceof Error ? err.message : indexes.length === 1 ? 'Could not remove that track' : 'Could not remove those tracks';
 		} finally {
 			busy = false;
@@ -102,7 +122,7 @@
 	 * and says why.
 	 */
 	let reordered = $state<Song[] | null>(null);
-	const shownSongs = $derived(reordered ?? playlist.songs);
+	const shownSongs = $derived(reordered ?? pageSongs);
 
 	async function move(from: number, to: number) {
 		if (busy) return;
@@ -123,7 +143,7 @@
 						? err.message
 						: 'Could not move that track';
 		} finally {
-			await refreshAll();
+			await reloadPlaylist();
 			reordered = null;
 			busy = false;
 		}
@@ -152,7 +172,7 @@
 		error = null;
 		try {
 			await setPlaylistRules(playlist.id, rules);
-			await refreshAll();
+			await reloadPlaylist();
 			editingRules = false;
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'Could not save these rules';
@@ -167,7 +187,7 @@
 		error = null;
 		try {
 			await setPlaylistPublic(playlist.id, !playlist.isPublic);
-			await refreshAll();
+			await reloadPlaylist();
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'Could not change who can see this playlist';
 		} finally {
@@ -187,6 +207,39 @@
 			confirmingDelete = false;
 		}
 	}
+
+	async function changeCover(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file || coverBusy) return;
+
+		coverBusy = true;
+		coverError = null;
+		try {
+			const jpeg = await squareJpeg(file, 1024, 1024 * 1024);
+			if (!jpeg) throw new Error('That image could not be prepared as a square cover under 1 MB.');
+			coverArtOverride = await setPlaylistCover(playlist.id, jpeg);
+		} catch (err) {
+			coverError = err instanceof Error ? err.message : 'Could not save this playlist cover';
+		} finally {
+			coverBusy = false;
+		}
+	}
+
+	async function removeCover() {
+		if (coverBusy) return;
+		coverBusy = true;
+		coverError = null;
+		try {
+			await clearPlaylistCover(playlist.id);
+			coverArtOverride = playlist.coverArtFallback ?? null;
+		} catch (err) {
+			coverError = err instanceof Error ? err.message : 'Could not remove this playlist cover';
+		} finally {
+			coverBusy = false;
+		}
+	}
 </script>
 
 <svelte:head>
@@ -197,11 +250,31 @@
 	<header class="hero">
 		<div class="art">
 			<Sleeve
-				coverArt={playlist.coverArt}
+				coverArt={shownCoverArt}
 				size={640}
 				alt="Cover of {playlist.name}"
 				radius="var(--r-lg)"
 			/>
+			{#if playlist.editable}
+				<input
+					class="cover-file"
+					type="file"
+					accept="image/*"
+					bind:this={coverFile}
+					onchange={changeCover}
+					aria-label="Choose playlist cover"
+				/>
+				<div class="cover-controls">
+					<button class="hh-button hh-button--ghost" type="button" onclick={() => coverFile?.click()} disabled={coverBusy}>
+						{coverBusy ? 'Saving…' : hasCustomCover ? 'Change cover' : 'Add cover'}
+					</button>
+					{#if hasCustomCover}
+						<button class="hh-button hh-button--ghost" type="button" onclick={removeCover} disabled={coverBusy}>
+							Remove
+						</button>
+					{/if}
+				</div>
+			{/if}
 		</div>
 		<div class="details" {@attach sweep}>
 
@@ -230,7 +303,7 @@
 			{/if}
 
 			<p class="meta hh-numeric hh-muted">
-				{playlist.songs.length} track{playlist.songs.length === 1 ? '' : 's'}
+				{pageSongs.length} track{pageSongs.length === 1 ? '' : 's'}
 				{#if totalDuration}<span class="dot" aria-hidden="true">·</span>{formatLongDuration(totalDuration)}{/if}
 				<span class="dot" aria-hidden="true">·</span>
 				{access}
@@ -258,24 +331,24 @@
 				<div class="group">
 					<button
 						class="hh-button hh-button--primary"
-						onclick={() => player.playNow(playlist.songs)}
-						disabled={playlist.songs.length === 0}
+						onclick={() => player.playNow(pageSongs)}
+						disabled={pageSongs.length === 0}
 					>
 						<Icon name="play" size={16} />
 						Play
 					</button>
 					<button
 						class="hh-button"
-						onclick={() => player.playShuffled(playlist.songs)}
-						disabled={playlist.songs.length < 2}
+						onclick={() => player.playShuffled(pageSongs)}
+						disabled={pageSongs.length < 2}
 					>
 						<Icon name="shuffle" size={16} />
 						Shuffle
 					</button>
 					<button
 						class="hh-button"
-						onclick={() => player.addToQueue(playlist.songs)}
-						disabled={playlist.songs.length === 0}
+						onclick={() => player.addToQueue(pageSongs)}
+						disabled={pageSongs.length === 0}
 					>
 						<Icon name="queue" size={16} />
 						Queue
@@ -290,9 +363,12 @@
 									id: playlist.id,
 									title: playlist.name,
 									subtitle: null,
-									coverArt: playlist.coverArt
+									coverArt:
+										playlist.coverArtFallback !== undefined
+											? playlist.coverArtFallback
+											: playlist.coverArt
 								})}
-							disabled={playlist.songs.length === 0}
+							disabled={pageSongs.length === 0}
 						>
 							<Icon name="share" size={16} />
 							Share
@@ -375,6 +451,9 @@
 	{#if error}
 		<p class="alert" role="alert">{error}</p>
 	{/if}
+	{#if coverError}
+		<p class="alert" role="alert">{coverError}</p>
+	{/if}
 
 	{#if editingRules && smart?.rules}
 		<SmartPlaylistEditor
@@ -414,6 +493,16 @@
 			onmove={playlist.tracksEditable ? move : null}
 		/>
 	</section>
+
+	{#if playlist.tracksEditable}
+		{#await data.suggestions then suggestions}
+			<PlaylistSuggestions
+				playlistId={playlist.id}
+				groups={suggestions}
+				onadded={(song) => (appendedSongs = [...appendedSongs, song])}
+			/>
+		{/await}
+	{/if}
 </div>
 
 <style>
@@ -421,6 +510,28 @@
 		display: grid;
 		gap: var(--space-6);
 		max-width: 76rem;
+	}
+
+	.art {
+		display: grid;
+		gap: var(--space-2);
+		align-content: start;
+	}
+
+	.cover-file {
+		display: none;
+	}
+
+	.cover-controls {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1);
+	}
+
+	.cover-controls .hh-button {
+		padding: 0.4rem 0.7rem;
+		font-size: 0.8125rem;
+		border-radius: var(--r-md);
 	}
 
 	.hero {

@@ -7,7 +7,7 @@
 <!-- @svelte-bits
 {
   "title": "Animated Content",
-  "description": "Scroll-triggered entrance animation with distance, direction, scale and opacity controls. Powered by GSAP + ScrollTrigger.",
+  "description": "Scroll-triggered entrance animation with distance, direction, scale and opacity controls. Powered by GSAP + IntersectionObserver.",
   "dependencies": ["gsap"]
 }
 -->
@@ -15,9 +15,6 @@
 	import { onMount } from 'svelte';
 	import type { Snippet } from 'svelte';
 	import { gsap } from 'gsap';
-	import { ScrollTrigger } from 'gsap/ScrollTrigger';
-
-	gsap.registerPlugin(ScrollTrigger);
 
 	type Props = {
 		children: Snippet;
@@ -72,7 +69,11 @@
 
 		const axis = direction === 'horizontal' ? 'x' : 'y';
 		const offset = reverse ? -distance : distance;
-		const startPct = (1 - threshold) * 100;
+		const root = scrollerTarget instanceof Element ? scrollerTarget : null;
+		const rootBounds = root?.getBoundingClientRect();
+		const rootTop = rootBounds?.top ?? 0;
+		const rootHeight = root?.clientHeight ?? window.innerHeight;
+		const triggerLine = rootTop + rootHeight * (1 - threshold);
 
 		gsap.set(el, {
 			[axis]: offset,
@@ -112,16 +113,29 @@
 			clearProps: 'transform,opacity'
 		});
 
-		const st = ScrollTrigger.create({
-			trigger: el,
-			scroller: (scrollerTarget as Element) || window,
-			start: `top ${startPct}%`,
-			once: true,
-			onEnter: () => tl.play()
-		});
+		let observer: IntersectionObserver | null = null;
+		const play = () => {
+			observer?.disconnect();
+			observer = null;
+			tl.play();
+		};
+		if (el.getBoundingClientRect().top <= triggerLine) {
+			play();
+		} else {
+			observer = new IntersectionObserver(
+				(entries) => {
+					if (entries.some((entry) => entry.isIntersecting)) play();
+				},
+				{
+					root,
+					rootMargin: `0px 0px -${Math.round(rootHeight * threshold)}px 0px`
+				}
+			);
+			observer.observe(el);
+		}
 
 		return () => {
-			st.kill();
+			observer?.disconnect();
 			tl.kill();
 		};
 	});

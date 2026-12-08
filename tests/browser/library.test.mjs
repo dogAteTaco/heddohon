@@ -575,7 +575,7 @@ describe('a volume limit on the server', () => {
 	 * without the player, a share link and a listen-together guest, are held
 	 * to the same limit.
 	 */
-	test('halves what a full slider plays at, in the app, on a share link and for a guest', async () => {
+	test('applies the curved level and limit during crossfade, and limits shared playback', async () => {
 		const limited = await startApp({ subsonicUrl: subsonic.url, jellyfinUrl: jellyfin.url, env: { HEDDOHON_VOLUME_LIMIT: '50' } });
 		const view = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 		const visitor = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -588,7 +588,7 @@ describe('a volume limit on the server', () => {
 			});
 			assert.equal(signIn.status(), 303);
 			const saved = await view.request.patch(`${limited.url}/api/settings`, {
-				data: { volume: 1, transition: 'crossfade', crossfadeSeconds: 3, crossfadeWithinAlbum: true, installCardDismissed: true, aurora: 'off' },
+				data: { volume: 0.5, transition: 'crossfade', crossfadeSeconds: 3, crossfadeWithinAlbum: true, installCardDismissed: true, aurora: 'off' },
 				headers: { origin: limited.url }
 			});
 			assert.equal(saved.status(), 200);
@@ -621,13 +621,13 @@ describe('a volume limit on the server', () => {
 				const playing = [...document.querySelectorAll('audio')].filter(
 					(a) => !a.paused && a.currentTime > 0 && a.currentSrc.includes('/api/stream/')
 				);
-				return playing.length === 1 && playing[0].volume === 0.5;
+				return playing.length === 1 && playing[0].volume === 0.0625;
 			};
 			await page.waitForFunction(settled, null, { timeout: 8000 });
 			const heard = await page.evaluate(() => ({ together: window.__together, loudest: window.__loudest }));
 			assert.equal(heard.together, 2, 'no crossfade happened, so its ramps were not measured');
-			assert.ok(heard.loudest <= 0.5, `a track played at ${heard.loudest} under a limit of 0.5`);
-			assert.equal(await page.locator('[role="slider"][aria-label="Volume"]').getAttribute('aria-valuetext'), '100 percent');
+			assert.ok(heard.loudest <= 0.0625, `a track played at ${heard.loudest} with the slider at 50% and limit at 50%`);
+			assert.equal(await page.locator('[role="slider"][aria-label="Volume"]').getAttribute('aria-valuetext'), '50 percent');
 			assert.deepEqual(problems, []);
 			await page.close();
 
@@ -691,20 +691,20 @@ describe('a volume limit on the server', () => {
 			watch(shared);
 			await shared.goto(limited.url + made.path, { waitUntil: 'networkidle' });
 			const slider = shared.getByRole('slider', { name: 'Volume' });
-			// By the keyboard: half the slider is a quarter, under a limit of a half.
+			// Half the slider is cubed before the limit is applied.
 			await slider.focus();
 			await shared.keyboard.press('End');
 			await shared.waitForFunction((sel) => document.querySelector(`audio${sel}`)?.volume === 0.5, element);
 			for (let i = 0; i < 10; i++) await shared.keyboard.press('ArrowLeft');
 			assert.equal(await slider.getAttribute('aria-valuenow'), '0.5');
-			await shared.waitForFunction((sel) => document.querySelector(`audio${sel}`)?.volume === 0.25, element);
+			await shared.waitForFunction((sel) => document.querySelector(`audio${sel}`)?.volume === 0.0625, element);
 			// Muting keeps the level.
 			await shared.getByRole('button', { name: 'Mute' }).click();
 			await shared.getByRole('button', { name: 'Unmute' }).click();
 			assert.equal(await slider.getAttribute('aria-valuenow'), '0.5');
 			// Kept across a reload.
 			await shared.reload({ waitUntil: 'networkidle' });
-			await shared.waitForFunction((sel) => document.querySelector(`audio${sel}`)?.volume === 0.25, element, { timeout: 5000 });
+			await shared.waitForFunction((sel) => document.querySelector(`audio${sel}`)?.volume === 0.0625, element, { timeout: 5000 });
 			assert.equal(await shared.getByRole('slider', { name: 'Volume' }).getAttribute('aria-valuenow'), '0.5');
 			await shared.close();
 
@@ -713,7 +713,7 @@ describe('a volume limit on the server', () => {
 			const guest = await visitor.newPage();
 			watch(guest);
 			await guest.goto(limited.url + (await started.json()).party.url);
-			await guest.waitForFunction(() => document.querySelector('audio.together-audio')?.volume === 0.25, null, { timeout: 5000 });
+			await guest.waitForFunction(() => document.querySelector('audio.together-audio')?.volume === 0.0625, null, { timeout: 5000 });
 			await guest.close();
 
 			// Storage that throws: the page plays at the limit, and a change is not an error.
@@ -723,8 +723,8 @@ describe('a volume limit on the server', () => {
 			await plain.waitForFunction((sel) => document.querySelector(`audio${sel}`)?.volume === 0.5, element, { timeout: 5000 });
 			await plain.getByRole('slider', { name: 'Volume' }).focus();
 			await plain.keyboard.press('ArrowLeft');
-			// 0.95 of 0.5, within floating point.
-			await plain.waitForFunction((sel) => Math.abs((document.querySelector(`audio${sel}`)?.volume ?? 0) - 0.475) < 1e-6, element);
+			// 0.95 cubed, under the half-volume limit.
+			await plain.waitForFunction((sel) => Math.abs((document.querySelector(`audio${sel}`)?.volume ?? 0) - 0.95 ** 3 * 0.5) < 1e-6, element);
 			await plain.close();
 		} finally {
 			subsonic.state.audio = null;

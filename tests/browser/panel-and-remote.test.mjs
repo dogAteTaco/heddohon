@@ -584,6 +584,52 @@ describe('playback on another browser', () => {
 	});
 
 
+	test('a signed-in party participant keeps the queue sidebar, reorders and skips with a curved volume', async () => {
+		const { page: hostPage, problems } = await signedInPage();
+		const { page: member, problems: memberProblems } = await signedInPage('seconduser', 'secondpass');
+		subsonic.state.audio = { type: 'audio/wav', body: silentWav(60) };
+		try {
+			await hostPage.goto(remoteApp.url + '/albums/al17', { waitUntil: 'load' });
+			await hostPage.getByRole('button', { name: 'Play Song 17a', exact: true }).click();
+			await titleIs(hostPage, 'Song 17a');
+			await hostPage.getByRole('button', { name: 'Share a link to this song' }).click();
+			await hostPage.getByRole('button', { name: 'Listen together' }).click();
+			const link = await hostPage.getByRole('textbox', { name: 'Listen-together link' }).inputValue();
+			await hostPage.getByRole('radio', { name: /Listen and add tracks/ }).check();
+			await hostPage.locator('dialog.together').getByRole('button', { name: 'Close' }).click();
+
+			await member.goto(link, { waitUntil: 'load' });
+			await member.getByRole('button', { name: 'Join as seconduser' }).click();
+			const sidebar = member.getByRole('region', { name: 'Listening party' });
+			await sidebar.getByRole('region', { name: 'Shared queue' }).waitFor();
+			await sidebar.getByText('Song 17b').waitFor();
+			const slider = sidebar.getByRole('slider', { name: 'Party volume' });
+			await slider.focus();
+			await member.keyboard.press('End');
+			for (let i = 0; i < 10; i++) await member.keyboard.press('ArrowLeft');
+			await member.waitForFunction(() => document.querySelector('audio.party-audio')?.volume === 0.125);
+
+			const search = member.getByRole('searchbox', { name: 'Search the library' });
+			await search.fill('Artist 0005');
+			await search.press('Enter');
+			await member.getByRole('button', { name: 'Add Song 5a to the party queue' }).first().click();
+			const grip = sidebar.getByRole('button', { name: /Move Song 5a/ });
+			await grip.waitFor();
+			await grip.focus();
+			await member.keyboard.press('ArrowDown');
+			await member.waitForFunction(() => {
+				const rows = [...document.querySelectorAll('.party-player .queue-list .title')];
+				return rows.map((row) => row.textContent?.trim()).join(',') === 'Song 17b,Song 5a';
+			}, null, { timeout: 5000 });
+			await sidebar.getByRole('button', { name: 'Skip song' }).click();
+			await titleIs(hostPage, 'Song 17b');
+			await sidebar.getByText('Song 17b').first().waitFor();
+		} finally {
+			subsonic.state.audio = null;
+		}
+		assert.deepEqual([...problems, ...memberProblems], []);
+	});
+
 	test('a visitor with no account joins under a name, follows a skip and a pause, and a reaction reaches the host', async () => {
 		const { page: hostPage, problems } = await signedInPage();
 		const guestContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -693,9 +739,9 @@ describe('playback on another browser', () => {
 		/** What a party page shows as up next, each row with who added it. */
 		const upNext = (page) =>
 			page.evaluate(() =>
-				[...document.querySelectorAll('ol.rows > li')].map((row) => {
+				[...document.querySelectorAll('section[aria-label="Shared queue"] ol > li')].map((row) => {
 					const by = /Added by (.+)$/.exec(row.querySelector('.sub')?.textContent.trim() ?? '');
-					return `${row.querySelector('.title')?.textContent.trim()}${by ? ` (${by[1]})` : ''}${row.querySelector('button') ? ' [Remove]' : ''}`;
+					return `${row.querySelector('.title')?.textContent.trim()}${by ? ` (${by[1]})` : ''}`;
 				})
 			);
 		const settles = async (read, want, what) => {
@@ -708,8 +754,8 @@ describe('playback on another browser', () => {
 			} while (Date.now() < deadline);
 			assert.deepEqual(got, want, what);
 		};
-		const add = (title) => member.getByRole('button', { name: `Add ${title} to the queue` }).click();
-		const told = (text) => member.locator('.next .note', { hasText: text }).waitFor({ timeout: 5000 });
+		const add = (title) => member.getByRole('button', { name: `Add ${title} to the party queue` }).first().click();
+		const told = (text) => member.getByText(text, { exact: false }).waitFor({ timeout: 5000 });
 		/** Additions are held to one every 2 seconds per member. */
 		const gap = () => new Promise((done) => setTimeout(done, 2100));
 		subsonic.state.audio = { type: 'audio/wav', body: silentWav(60) };
@@ -748,13 +794,13 @@ describe('playback on another browser', () => {
 			await member.getByRole('list', { name: 'Search results' }).getByRole('listitem').nth(1).waitFor({ timeout: 5000 });
 			assert.ok((await member.locator('ul[aria-label="Search results"] img').count()) > 0, 'the shared catalog has no artwork');
 			await add('Song 5a');
-			await told('Song 5a was added.');
+			await told('Song 5a was added to listen together.');
 			// Inside the 2 seconds.
 			await add('Song 6b');
 			await told('One track every 2 seconds.');
 			await gap();
 			await add('Song 6b');
-			await told('Song 6b was added.');
+			await told('Song 6b was added to listen together.');
 
 			// After the current track, in the order added, ahead of the host's own next track.
 			await settles(hostQueue, ['Song 17a', 'Song 5a (seconduser)', 'Song 6b (seconduser)', 'Song 17b'], "the host's queue after two additions");
@@ -765,8 +811,8 @@ describe('playback on another browser', () => {
 
 			await hostPage.locator('aside.panel button.step').nth(1).click();
 			await titleIs(hostPage, 'Song 5a');
-			await member.locator('h1', { hasText: 'Song 5a' }).waitFor({ timeout: 5000 });
-			await member.waitForFunction(() => /\?song=s5a$/.test(document.querySelector('audio.together-audio')?.getAttribute('src') ?? ''), null, { timeout: 5000 });
+			await member.locator('.party-player .title', { hasText: 'Song 5a' }).waitFor({ timeout: 5000 });
+			await member.waitForFunction(() => /\?song=s5a$/.test(document.querySelector('audio.party-audio')?.getAttribute('src') ?? ''), null, { timeout: 5000 });
 			await settles(hostQueue, ['Song 5a (seconduser)', 'Song 6b (seconduser)', 'Song 17b'], "the host's queue after the skip");
 
 			// The host removes the member's track, and then the member.
@@ -774,9 +820,8 @@ describe('playback on another browser', () => {
 			await settles(() => upNext(member), ['Song 17b'], 'what the member is shown after the host removed their track');
 			await hostPage.locator('aside.panel .live').click();
 			await hostPage.getByRole('button', { name: 'Remove seconduser from listening together' }).click();
-			await member.locator('h1', { hasText: 'You were removed' }).waitFor({ timeout: 5000 });
-			await member.waitForFunction(() => document.querySelector('audio.together-audio')?.paused === true, null, { timeout: 5000 });
-			assert.equal(await member.locator('form.search').count(), 0);
+			await member.locator('.party-player [role=alert]', { hasText: 'The host removed you from this party.' }).waitFor({ timeout: 5000 });
+			await member.waitForFunction(() => document.querySelector('audio.party-audio')?.paused === true, null, { timeout: 5000 });
 			assert.equal((await member.goto(link, { waitUntil: 'load' })).status(), 403, 'the removed member came back');
 			await hostPage.locator('dialog.together p.count', { hasText: '1 listening with you' }).waitFor({ timeout: 5000 });
 			// The guest stays, by name.

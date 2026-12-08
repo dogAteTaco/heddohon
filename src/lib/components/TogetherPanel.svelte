@@ -2,14 +2,15 @@
 	import { onMount, untrack } from 'svelte';
 	import { formatDuration } from '#lib/client/format.ts';
 	import { guestVolume, keepGuestVolume, volumeSettable } from '#lib/client/guest-volume.ts';
+	import { volumeGain } from '#lib/client/volume.ts';
+	import { sendPartyControl } from '#lib/client/party-control.ts';
 	import { together } from '#lib/client/together.svelte.ts';
 	import { player } from '#lib/client/player.svelte.ts';
-	import type { Song } from '#lib/types.ts';
 	import type { PartyModeView, PartyState, QueueRow } from '#lib/server/together.ts';
 	import ElasticSlider from './bits/ElasticSlider.svelte';
 	import Cover from './Cover.svelte';
 	import Icon from './Icon.svelte';
-	import TrackList from './TrackList.svelte';
+	import PartyQueue from './PartyQueue.svelte';
 
 	let {
 		party,
@@ -23,61 +24,31 @@
 	let access = $state(untrack(() => party.access));
 	let listeners = $state(0);
 	let memberName = $state('');
+	let memberId = $state<string | null>(null);
 	let position = $state(untrack(() => current?.position ?? 0));
 	let skew = 0;
 	let audio = $state<HTMLAudioElement | null>(null);
 	let volume = $state(1);
 	let canSetVolume = $state(false);
 	let listenerId: string | null = null;
-	let joined = false;
+	let joined = $state(false);
 	let removed = $state(false);
 	let ended = $state(false);
 	let audioBlocked = $state(false);
 	let problem = $state<string | null>(null);
+	let controlling = $state(false);
 
 	const base = $derived(party.url);
 	const coverUrl = $derived(current?.coverArt ? `${base}/cover?song=${encodeURIComponent(current.songId)}&size=512` : null);
-	const queueSongs = $derived(
-		queue.map(
-			(row): Song => ({
-				id: row.songId,
-				title: row.title,
-				albumId: null,
-				album: row.album ?? null,
-				artistId: null,
-				artist: row.artist,
-				albumArtist: null,
-				duration: row.duration ?? 0,
-				track: null,
-				disc: null,
-				year: null,
-				genre: null,
-				coverArt: row.coverArt ?? null,
-				starred: false,
-				starredAt: null,
-				playCount: null,
-				rating: null,
-				createdAt: null,
-				lastPlayedAt: null,
-				quality: {
-					format: null,
-					bitrateKbps: null,
-					bitDepth: null,
-					sampleRateHz: null,
-					channels: null,
-					sizeBytes: null,
-					highResolution: false,
-					lossless: false
-				},
-				replayGain: null,
-				addedBy: row.by ? { entry: row.entry ?? row.songId, name: row.by.name } : undefined
-			})
-		)
-	);
+	const canControl = $derived(joined && !removed && !ended && access === 'add' && !!current);
 	const reactions = ['🔥', '❤️', '👏', '😂', '🎉'];
 
-	function partyCover(song: Song, size: number): string | null {
-		return song.coverArt ? `${base}/cover?art=${encodeURIComponent(song.coverArt)}&size=${size}` : null;
+	async function control(action: 'skip' | 'move' | 'play' | 'pause', from = 0, to = 0) {
+		if (!canControl || controlling || !current) return;
+		controlling = true;
+		const snapshot = { songId: current.songId, queue: queue.map((row) => row.songId) };
+		problem = await sendPartyControl(base, action === 'skip' ? { action, ...snapshot } : action === 'move' ? { action, ...snapshot, from, to } : { action, ...snapshot });
+		controlling = false;
 	}
 
 	function expected(): number {
@@ -128,7 +99,9 @@
 			problem = (await response?.json().catch(() => null))?.message ?? 'Could not join the listening party.';
 			return;
 		}
-		memberName = ((await response.json()).member as { name?: string }).name ?? '';
+		const member = (await response.json()).member as { id: string; name: string };
+		memberName = member.name;
+		memberId = member.id;
 		joined = true;
 		if (!(await together.refreshJoined())) {
 			joined = false;
@@ -200,7 +173,7 @@
 	});
 
 	$effect(() => {
-		if (audio) audio.volume = volume * volumeLimit;
+		if (audio) audio.volume = volumeGain(volume) * volumeLimit;
 	});
 </script>
 
@@ -235,29 +208,50 @@
 	{:else if ended}
 		<p class="hh-muted">This listening party has ended.</p>
 	{:else}
-		<div class="now">
-			{#if coverUrl}<Cover coverArt={current?.coverArt} source={coverUrl} size={512} alt="" radius="var(--r-lg)" />{:else}<div class="blank"><Icon name="album" size={28} /></div>{/if}
-			<div class="track">
-				<p class="title hh-truncate">{current?.title ?? 'Waiting for the host'}</p>
-				{#if current?.artist}<p class="artist hh-truncate">{current.artist}</p>{/if}
-				{#if current}
-					<p class="time hh-muted hh-numeric">{current.playing ? '' : 'Paused · '}{formatDuration(position)} / {formatDuration(current.duration)}</p>
-				{/if}
-			</div>
+		<div class="art">
+			{#if coverUrl}
+				<Cover coverArt={current?.coverArt} source={coverUrl} size={512} alt="" radius="var(--r-lg)" />
+			{:else if current}
+				<div class="blank"><Icon name="album" size={28} /></div>
+			{/if}
 		</div>
 
+		<div class="track">
+			<p class="title hh-truncate">{current?.title ?? 'Waiting for the host'}</p>
+			{#if current?.artist}<p class="artist hh-truncate">{current.artist}</p>{/if}
+			{#if current}
+				<p class="time hh-muted hh-numeric">{current.playing ? '' : 'Paused · '}{formatDuration(position)} / {formatDuration(current.duration)}</p>
+			{/if}
+		</div>
+
+		{#if access === 'add' && canControl}
+			<div class="controls">
+				<button class="play-pause" type="button" aria-label={current?.playing ? 'Pause' : 'Play'} title={current?.playing ? 'Pause' : 'Play'} disabled={controlling} onclick={() => void control(current?.playing ? 'pause' : 'play')}>
+					<Icon name={current?.playing ? 'pause' : 'play'} size={28} />
+				</button>
+				<button class="skip" type="button" aria-label="Skip song" title="Skip song" disabled={controlling || queueTotal === 0} onclick={() => void control('skip')}>
+					<Icon name="skip" size={28} />
+				</button>
+			</div>
+		{/if}
+
 		{#if canSetVolume}
-			<div class="volume">
-				<ElasticSlider
-					swell={false}
-					bind:value={volume}
-					startingValue={0}
-					maxValue={1}
-					isStepped
-					stepSize={0.05}
-					label="Party volume"
-					onchange={keepGuestVolume}
-				/>
+			<div class="volume-controls">
+				<button class="mute" type="button" aria-label={volume === 0 ? 'Unmute' : 'Mute'} title={volume === 0 ? 'Unmute' : 'Mute'} disabled={!current?.playing} onclick={() => { volume = volume === 0 ? 0.5 : 0; keepGuestVolume(volume); }}>
+					<Icon name={volume === 0 ? 'mute' : volume < 0.5 ? 'volume-low' : 'volume'} size={17} />
+				</button>
+				<div class="volume">
+					<ElasticSlider
+						swell={false}
+						bind:value={volume}
+						startingValue={0}
+						maxValue={1}
+						isStepped
+						stepSize={0.05}
+						label="Party volume"
+						onchange={keepGuestVolume}
+					/>
+				</div>
 			</div>
 		{/if}
 
@@ -267,31 +261,19 @@
 			{/each}
 		</div>
 
+		<div class="stage">
+			{#if queueOpen}
+				<PartyQueue {base} {queue} total={queueTotal} {canControl} busy={controlling} viewerId={memberId} onmove={(from, to) => void control('move', from, to)} />
+			{/if}
+		</div>
+
 		{#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 		{#if audioBlocked}
 			<button class="hh-button start-audio" type="button" onclick={() => void follow(true)}>Start audio</button>
 		{/if}
 	{/if}
 
-	{#if queueOpen}
-		<section class="queue" aria-label="Shared queue">
-			<h2 class="hh-eyebrow">Up next</h2>
-			{#if queue.length === 0}
-				<p class="hh-muted empty">Nothing is queued.</p>
-			{:else}
-				<TrackList
-					songs={queueSongs}
-					variant="artwork"
-					showAlbum
-					showQuality={false}
-					displayOnly
-					coverSource={partyCover}
-				/>
-				{#if queueTotal > queue.length}<p class="hh-muted empty">and {queueTotal - queue.length} more</p>{/if}
-			{/if}
-			{#if access !== 'add'}<p class="hh-muted note">The host has set this party to listen-only.</p>{/if}
-		</section>
-	{/if}
+	{#if access !== 'add'}<p class="hh-muted note">The host has set this party to listen-only.</p>{/if}
 </section>
 
 <audio bind:this={audio} class="party-audio" preload="auto"></audio>
@@ -316,14 +298,12 @@
 	}
 
 	.heading p,
-	.queue h2,
 	.track p {
 		margin: 0;
 	}
 
 	.who,
 	.time,
-	.empty,
 	.note {
 		font-size: 0.8125rem;
 	}
@@ -340,12 +320,35 @@
 		display: none;
 	}
 
-	.now {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+	.stage { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+	.stage > :global(.queue) { flex: 1; }
+	.stage > :global(.cover) { max-height: 100%; }
+	
+	.art {
+		max-width: 100%;
+		max-height: 10rem;
+		border-radius: var(--r-lg);
+		overflow: hidden;
+		background: var(--bg-sunken);
+	}
+
+	.art > :global(.cover) {
+		width: 100%;
+		height: 100%;
+		display: block;
+	}
+
+	.skip { align-self: center; color: var(--text-strong); }
+	.skip:disabled { opacity: 0.4; }
+
+	.play-pause { align-self: center; color: var(--text-strong); }
+	.play-pause:disabled { opacity: 0.4; }
+
+	.controls {
+		display: flex;
+		gap: var(--space-3);
+		justify-content: center;
 		align-items: center;
-		gap: var(--space-4);
-		min-width: 0;
 	}
 
 	.blank {
@@ -375,8 +378,41 @@
 		margin-top: var(--space-2) !important;
 	}
 
+	.volume-controls {
+		display: flex;
+		gap: var(--space-2);
+		align-items: center;
+	}
+
+	.mute {
+		position: relative;
+		display: grid;
+		place-items: center;
+		width: 2.4rem;
+		height: 2.4rem;
+		border-radius: var(--r-md);
+		color: var(--text-faint);
+		transition:
+			color var(--transition),
+			filter var(--transition);
+		border: none;
+		background: none;
+		cursor: pointer;
+	}
+
+	.mute:hover:not(:disabled) {
+		color: var(--glow-color);
+		filter: var(--glow-icon);
+	}
+
+	.mute:disabled {
+		opacity: 0.4;
+		cursor: not-allowed;
+	}
+
 	.volume {
-		width: 100%;
+		flex: 1;
+		min-width: 0;
 	}
 
 	.reactions {
@@ -393,19 +429,6 @@
 		border-radius: 50%;
 		background: var(--control-face);
 		font-size: 1.1rem;
-	}
-
-	.queue {
-		flex: 1;
-		display: grid;
-		align-content: start;
-		gap: var(--space-2);
-		min-height: 0;
-		overflow-y: auto;
-		padding: var(--space-3);
-		border: 1px solid var(--border-hairline);
-		border-radius: var(--r-lg);
-		background: var(--bg-sunken);
 	}
 
 	.problem {

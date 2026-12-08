@@ -31,12 +31,12 @@
 	/** What "Listen and add tracks" lets the link do: guests only where they are switched on (`HEDDOHON_TOGETHER_GUESTS`). */
 	const addDetail = $derived(
 		together.party?.guests
-			? 'Accounts here add from their own library, and guests search and browse yours.'
-			: 'Accounts here add from their own library.'
+			? 'Accounts add from their library, guests browse yours, and both can reorder and skip.'
+			: 'Accounts add from their library and can reorder and skip.'
 	);
 </script>
 
-<dialog bind:this={dialog} onclose={() => (together.open = false)} class="together hh-glass" aria-labelledby="together-title">
+<dialog bind:this={dialog} onclose={() => (together.open = false)} onclick={(event) => { if (event.target === dialog) together.open = false; }} class="together hh-glass" aria-labelledby="together-title">
 	{#if together.party}
 		<header>
 			<div>

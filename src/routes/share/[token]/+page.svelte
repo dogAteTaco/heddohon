@@ -29,6 +29,7 @@
 	import Busy from '#lib/components/Busy.svelte';
 	import ElasticSlider from '#lib/components/bits/ElasticSlider.svelte';
 	import { guestVolume, keepGuestVolume, volumeSettable } from '#lib/client/guest-volume.ts';
+	import { volumeGain } from '#lib/client/volume.ts';
 	import Logo from '#lib/components/Logo.svelte';
 	import QualityBadge from '#lib/components/QualityBadge.svelte';
 	import Seekbar from '#lib/components/Seekbar.svelte';
@@ -173,7 +174,7 @@
 		canSetVolume = volumeSettable();
 	});
 	$effect(() => {
-		if (audio) audio.volume = volume * data.volumeLimit;
+		if (audio) audio.volume = volumeGain(volume) * data.volumeLimit;
 	});
 
 	const total = $derived(length > 0 ? length : (song?.duration ?? 0));

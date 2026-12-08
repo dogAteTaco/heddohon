@@ -49,6 +49,7 @@
 <dialog
 	bind:this={dialog}
 	onclose={() => shareComposer.close()}
+	onclick={(event) => { if (event.target === dialog) shareComposer.close(); }}
 	class="share hh-glass hh-glass--deep"
 	aria-labelledby="share-title"
 >

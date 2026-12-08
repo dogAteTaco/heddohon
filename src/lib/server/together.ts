@@ -82,8 +82,7 @@ export interface MemberView {
 /**
  * What the host lets the people with the link do. `listen`: they hear what
  * plays, see what is up next and react, and nothing is added. `add`: members
- * and guests may look through the host's catalog and add from it; the host's
- * browser remains in control of playback and queue order.
+ * and guests may look through the host's catalog, add, reorder and skip.
  */
 export type PartyAccessMode = 'listen' | 'add';
 export const ACCESS_MODES: readonly PartyAccessMode[] = ['listen', 'add'];
@@ -122,6 +121,16 @@ export interface AdditionEvent {
 	song: Song;
 	by: MemberView;
 }
+
+export type PartyControl =
+	| { action: 'skip'; songId: string; queue: string[] }
+	| { action: 'move'; songId: string; queue: string[]; from: number; to: number }
+	| { action: 'play'; songId: string; queue: string[] }
+	| { action: 'pause'; songId: string; queue: string[] };
+
+export type ControlResult = 'ok' | 'unknown' | 'not_member' | 'closed' | 'stale' | 'unavailable' | 'busy';
+
+const pendingControls = new Map<string, { party: Party; finish: (result: ControlResult) => void }>();
 
 interface Listener {
 	/** Known to this listener's own page alone: it is what `react` and `join` take. */
@@ -753,6 +762,49 @@ function memberOf(party: Party, viewer: AuthenticatedSession): Member | undefine
 	return standing(party, viewer) === 'member' ? party.members.get(viewer.account.id) : undefined;
 }
 
+/** Ask the host to apply a control only against the queue the participant saw. */
+export async function control(
+	token: string,
+	viewer: AuthenticatedSession | null,
+	key: string | null,
+	command: PartyControl
+): Promise<ControlResult> {
+	const party = behind(token);
+	if (!party) return 'unknown';
+	const member = (viewer && memberOf(party, viewer)) || (guestsEnabled() && guestOf(party, key));
+	if (!member || !memberIsListening(party, member.accountId)) return 'not_member';
+	if (party.access !== 'add') return 'closed';
+	const host = [...party.listeners.values()].find((listener) => listener.host);
+	if (!host) return 'unavailable';
+	if ([...pendingControls.values()].some((pending) => pending.party === party)) return 'busy';
+	const shown = queueView(party);
+	if (
+		party.state?.songId !== command.songId ||
+		party.additions.some((addition) => addition.seq > party.applied) ||
+		shown.queue.length !== command.queue.length ||
+		shown.queue.some((row, i) => row.songId !== command.queue[i])
+	) return 'stale';
+	const id = randomUUID();
+	return new Promise((resolve) => {
+		const timer = setTimeout(() => finish('unavailable'), 5000);
+		const finish = (result: ControlResult) => {
+			clearTimeout(timer);
+			pendingControls.delete(id);
+			resolve(result);
+		};
+		pendingControls.set(id, { party, finish });
+		host.send('control', { id, command });
+	});
+}
+
+/** Complete only a request sent to this hosting session. */
+export function completeControl(session: AuthenticatedSession, id: string, applied: boolean): boolean {
+	const pending = pendingControls.get(id);
+	if (!pending || live(bySession.get(session.handle)) !== pending.party) return false;
+	pending.finish(applied ? 'ok' : 'stale');
+	return true;
+}
+
 /** `closed`: the host lets the party listen and nothing more. */
 export type AddRefusal = 'unknown' | 'not_member' | 'closed' | 'limited' | 'member_full' | 'party_full';
 
@@ -1027,7 +1079,7 @@ export function partyLibraryAccess(
 ): { accountId: string; session: string; backend: Party['backend'] } | GuestRefusal {
 	const party = behind(token);
 	if (!party) return 'unknown';
-	const member = viewer ? memberOf(party, viewer) : guestOf(party, key);
+	const member = (viewer && memberOf(party, viewer)) || guestOf(party, key);
 	if (!member) return viewer ? 'not_member' : 'not_guest';
 	if (party.access !== 'add') return 'closed';
 	return { accountId: party.accountId, session: party.session, backend: party.backend };

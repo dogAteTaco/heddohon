@@ -1937,6 +1937,40 @@ describe('playback on another browser', () => {
 		};
 		const browse = (client, party, params) => client.request(`${party.url}/library?${new URLSearchParams(params)}`);
 
+		test('joined members and guests can control only the current shared queue while additions are allowed', async () => {
+			const { client, party } = await host();
+			const hosting = await listen(client, `${party.url}/events`);
+			const second = await member(party);
+			const guest = await asGuest(party);
+			const stranger = new Client(app.url);
+			const send = (who, command) => who.json(`${party.url}/control`, 'POST', command);
+			const move = { action: 'move', songId: 's3a', queue: ['s3b', 's4a'], from: 0, to: 1 };
+			try {
+				await report(client, song('s3a'));
+				await upcoming(client, 0, move.queue);
+				assert.equal((await send(stranger, move)).status, 403);
+				assert.equal((await send(second.client, { ...move, to: 5 })).status, 400);
+				assert.equal((await send(second.client, { ...move, queue: ['s4a', 's3b'] })).status, 409);
+
+				for (const [who, command] of [[second.client, move], [guest.client, { action: 'skip', songId: 's3a', queue: move.queue }]]) {
+					const request = send(who, command);
+					const event = await hosting.next('control');
+					assert.deepEqual(event.command, command);
+					assert.equal((await second.client.json('/api/together/control', 'POST', { id: event.id, applied: true })).status, 404);
+					assert.equal((await client.json('/api/together/control', 'POST', { id: event.id, applied: true })).status, 200);
+					assert.equal((await request).status, 200);
+				}
+				await client.json('/api/together/access', 'POST', { access: 'listen' });
+				assert.equal((await send(second.client, move)).status, 403);
+				assert.equal((await send(guest.client, move)).status, 403);
+			} finally {
+				second.stream.cancel();
+				guest.stream.cancel();
+				hosting.cancel();
+				await client.json('/api/together', 'DELETE', {});
+			}
+		});
+
 		test('a party only listens until the host lets it add, and the switch reaches everyone at once', async () => {
 			const { client, party } = await host('listen');
 			const second = await member(party);

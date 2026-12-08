@@ -425,8 +425,6 @@
 	{/if}
 </main>
 
-<audio class="together-audio" bind:this={audio} preload="auto"></audio>
-
 <style>
 	/* The room behind the page, coloured from the cover as it loads. */
 	.hh-ambience {

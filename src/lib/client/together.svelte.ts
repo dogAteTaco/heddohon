@@ -16,7 +16,7 @@
  * This module also knows whether the account has joined someone else's party
  * as a member, for "Add to listen together" on a track.
  */
-import type { AdditionEvent, MemberView, PartyAccessMode, PartyView } from '#lib/server/together.ts';
+import type { AdditionEvent, MemberView, PartyAccessMode, PartyControl, PartyView } from '#lib/server/together.ts';
 import type { Song } from '#lib/types.ts';
 import { player } from './player.svelte';
 
@@ -260,6 +260,41 @@ class Together {
 			this.#then(async () => {
 				this.#drop(entry);
 				await this.#reportQueue();
+			});
+		});
+		source.addEventListener('control', (event) => {
+			const { id, command } = data(event) as { id: string; command: PartyControl };
+			this.#then(async () => {
+				const upcoming = player.queue.slice(player.index + 1, player.index + 1 + QUEUE_SHOWN);
+				const matches = player.current?.id === command.songId &&
+					upcoming.length === command.queue.length &&
+					upcoming.every((song, i) => song.id === command.queue[i]);
+				let applied = false;
+				if (matches) {
+					if (command.action === 'move') {
+						player.move(player.index + 1 + command.from, player.index + 1 + command.to);
+						applied = true;
+					} else if (command.action === 'skip') {
+						applied = upcoming.length > 0;
+						if (applied) await player.next();
+					} else if (command.action === 'play') {
+						await player.play();
+						applied = true;
+					} else if (command.action === 'pause') {
+						player.pause();
+						applied = true;
+					}
+					if (applied) {
+						this.#report();
+						await this.#reportQueue();
+					}
+				}
+				const response = await fetch('/api/together/control', {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ id, applied })
+				});
+				if (!response.ok) console.error('Could not acknowledge listening party control.');
 			});
 		});
 		this.#last = null;

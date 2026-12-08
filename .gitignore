@@ -36,3 +36,9 @@ vite.config.ts.timestamp-*
 /android/build
 /android/app/build
 /android/local.properties
+heddohon-data/covers/subsonic-a4d26868017c0ccf-al-10-384.jpg
+/heddohon-data
+heddohon.env
+package-lock.json
+start_heddohon_server.bat
+package-lock.json

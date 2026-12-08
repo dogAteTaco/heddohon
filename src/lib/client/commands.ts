@@ -116,7 +116,7 @@ export const SETTINGS_SECTIONS = [
 export const EQ_WORDS = ['on', 'off', ...Object.keys(EQ_PRESETS)] as const;
 
 /** The themes, and Terminal's colour schemes, as Settings offers them (`SCHEMES` in `settings.ts`). */
-export const THEMES = ['terminal', 'liquid', 'paper', 'phosphor'] as const;
+export const THEMES = ['liquid', 'terminal', 'paper', 'phosphor'] as const;
 export const SCHEMES = [
 	'heddohon',
 	'nord',
@@ -455,7 +455,7 @@ export const COMMANDS: Command[] = [
 	},
 	{
 		name: 'theme',
-		usage: 'theme <terminal|liquid|paper|phosphor>',
+		usage: 'theme <liquid|terminal|paper|phosphor>',
 		help: "Changes the theme. The command line is Terminal's, and goes with it.",
 		takes: 'theme',
 		async run(arg) {

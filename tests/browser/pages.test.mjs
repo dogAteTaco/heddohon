@@ -66,6 +66,30 @@ describe('the Something different section', () => {
 	});
 });
 
+describe('the home shelves', () => {
+	test('reveals On repeat after navigating from Artists and scrolling to it', async () => {
+		const { page, problems } = await watchedPage();
+		try {
+			await page.goto(app.url + '/artists', { waitUntil: 'networkidle' });
+			await page.locator('nav.rail a.brand').click();
+			await page.getByRole('heading', { name: 'Your library' }).waitFor();
+
+			const shelf = page.locator('section.shelf').filter({ has: page.getByRole('heading', { name: 'On repeat' }) });
+			await shelf.waitFor();
+			await shelf.scrollIntoViewIfNeeded();
+			const rise = shelf.locator('.hh-rise');
+			await page.waitForFunction(
+				(element) => getComputedStyle(element).opacity === '1',
+				await rise.elementHandle(),
+				{ timeout: 5000 }
+			);
+		} finally {
+			await page.close();
+		}
+		assert.deepEqual(problems, []);
+	});
+});
+
 describe('the tint on the rail and the player', () => {
 	/*
 	 * Each surface cross-fades two washes. When the one on screen was hidden

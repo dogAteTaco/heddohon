@@ -256,6 +256,13 @@ function membersHere(party: Party): MemberView[] {
 	});
 }
 
+function memberIsListening(party: Party, accountId: string): boolean {
+	for (const listener of party.listeners.values()) {
+		if (listener.member === accountId) return true;
+	}
+	return false;
+}
+
 function announceMembers(party: Party): void {
 	toHost(party, 'members', { members: membersHere(party) });
 }
@@ -510,7 +517,7 @@ export function livePartiesFor(viewer: AuthenticatedSession): LivePartyView[] {
 			!party ||
 			party.backend !== viewer.account.backend ||
 			party.accountId === viewer.account.id ||
-			party.members.has(viewer.account.id) ||
+			memberIsListening(party, viewer.account.id) ||
 			party.removed.has(viewer.account.id)
 		) {
 			continue;

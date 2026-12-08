@@ -333,6 +333,51 @@ describe('playback on another browser', () => {
 			timeout: 5000
 		});
 
+	test('the sidebar party control is persistent and checks for a party started before sign-in', async () => {
+		const { page: hostPage, problems: hostProblems } = await signedInPage('seconduser', 'secondpass');
+		let partyStarted = false;
+		let viewerProblems = [];
+		try {
+			const started = await hostPage.context().request.post(`${remoteApp.url}/api/together`, {
+				headers: { origin: remoteApp.url }
+			});
+			assert.equal(started.status(), 200);
+			partyStarted = true;
+
+			const { page: viewer, problems } = await signedInPage();
+			viewerProblems = problems;
+			await viewer.goto(remoteApp.url + '/', { waitUntil: 'load' });
+			const partyButton = viewer.locator('nav.rail button.trigger.rail');
+			await partyButton.waitFor({ timeout: 5000 });
+			await partyButton.click();
+			await viewer.waitForURL(/\/together\/[^?]+\?join=1$/, { timeout: 5000 });
+			const leaveButton = viewer.getByRole('button', { name: 'Leave party' });
+			await leaveButton.waitFor({ timeout: 5000 });
+			await leaveButton.click();
+			const rejoinButton = viewer.getByRole('button', { name: /^Join seconduser's party$/ });
+			await rejoinButton.waitFor({ timeout: 5000 });
+			await rejoinButton.click();
+			await leaveButton.waitFor({ timeout: 5000 });
+			await leaveButton.click();
+
+			const ended = await hostPage.context().request.delete(`${remoteApp.url}/api/together`, {
+				headers: { origin: remoteApp.url }
+			});
+			assert.equal(ended.status(), 200);
+			partyStarted = false;
+			await viewer.goto(remoteApp.url + '/', { waitUntil: 'load' });
+			await viewer.locator('nav.rail button.trigger.rail').click();
+			await viewer.locator('dialog.party-dialog').getByText(/No listening party is live right now/).waitFor();
+		} finally {
+			if (partyStarted) {
+				await hostPage.context().request.delete(`${remoteApp.url}/api/together`, {
+					headers: { origin: remoteApp.url }
+				});
+			}
+		}
+		assert.deepEqual([...viewerProblems, ...hostProblems], []);
+	});
+
 	test('a second browser sees the first, pauses it, and takes its queue with "Play here"', async () => {
 		const { page: desktop, problems: desktopProblems } = await signedInPage();
 		const { page: phone, problems: phoneProblems } = await signedInPage();
@@ -1056,13 +1101,62 @@ describe('your listening, day by day', () => {
 });
 
 describe('the living-room screen', () => {
+	test('scrolls long track and artist names back and forth in the player and screen', async () => {
+		const { page, problems } = await watchedPage();
+		const title = 'A deliberately long track title that needs to scroll across the full player panel and screen. '.repeat(2);
+		const artist = 'The exceptionally long band name that should remain readable while it moves. '.repeat(2);
+		const previousTitle = subsonic.state.songTitles.get('s14a');
+		const previousArtist = subsonic.state.artistNames.get(14);
+		subsonic.state.songTitles.set('s14a', title);
+		subsonic.state.artistNames.set(14, artist);
+		subsonic.state.audio = { type: 'audio/wav', body: silentWav(30) };
+		try {
+			await page.goto(app.url + '/albums/al14', { waitUntil: 'networkidle' });
+			await page.getByRole('button', { name: `Play ${title}`, exact: true }).click();
+
+			const panelTitle = page.locator('aside.panel .head h2.title .window[data-overflowing="true"]');
+			const panelArtist = page.locator('aside.panel .head p.artist .window[data-overflowing="true"]');
+			await panelTitle.waitFor();
+			await panelArtist.waitFor();
+			assert.equal(await panelTitle.getAttribute('data-scale'), '0.75');
+			assert.equal(await panelArtist.getAttribute('data-scale'), '0.75');
+			assert.notEqual(await panelTitle.locator('.ticker').evaluate((el) => getComputedStyle(el).animationName), 'none');
+			assert.notEqual(await panelArtist.locator('.ticker').evaluate((el) => getComputedStyle(el).animationName), 'none');
+			assert.equal(await panelTitle.locator('.ticker').evaluate((el) => el.classList.contains('short-delay')), false);
+
+			await page.locator('nav.rail a[href="/screen"]').click();
+			await page.waitForURL(/\/screen$/);
+			const screenTitle = page.locator('.screen h1.title .window[data-overflowing="true"]');
+			const screenArtist = page.locator('.screen p.artist .window[data-overflowing="true"]');
+			await screenTitle.waitFor();
+			await screenArtist.waitFor();
+			assert.equal(await screenTitle.getAttribute('data-scale'), '0.75');
+			assert.equal(await screenArtist.getAttribute('data-scale'), '0.75');
+			assert.notEqual(await screenTitle.locator('.ticker').evaluate((el) => getComputedStyle(el).animationName), 'none');
+			assert.notEqual(await screenArtist.locator('.ticker').evaluate((el) => getComputedStyle(el).animationName), 'none');
+			assert.equal(await screenTitle.locator('.ticker').evaluate((el) => el.classList.contains('short-delay')), true);
+		} finally {
+			if (previousTitle === undefined) subsonic.state.songTitles.delete('s14a');
+			else subsonic.state.songTitles.set('s14a', previousTitle);
+			if (previousArtist === undefined) subsonic.state.artistNames.delete(14);
+			else subsonic.state.artistNames.set(14, previousArtist);
+			subsonic.state.audio = null;
+			await page.close();
+		}
+		assert.deepEqual(problems, []);
+	});
+
 	test('shows what plays with its lyrics, keeps playing on the way in, and takes a remote\'s keys', async () => {
 		const { page, problems } = await watchedPage();
 		const title = () => page.locator('.screen h1.title').textContent();
 		subsonic.state.audio = { type: 'audio/wav', body: silentWav(30) };
 		subsonic.state.lyrics.set('s14a', [
-			{ start: 0, value: 'First line on the screen' },
-			{ start: 60_000, value: 'A line a minute in' }
+			{ start: 0, value: '<i>First line</i> on the screen' },
+			{ start: 60_000, value: 'A line a minute in' },
+			{ start: 120_000, value: 'A third line' },
+			{ start: 180_000, value: 'A fourth line' },
+			{ start: 240_000, value: 'A fifth line' },
+			{ start: 300_000, value: 'A sixth line' }
 		]);
 		try {
 			await page.goto(app.url + '/albums/al14', { waitUntil: 'networkidle' });
@@ -1077,7 +1171,28 @@ describe('the living-room screen', () => {
 			assert.equal(await page.locator('aside.panel').count(), 0, 'the player panel is drawn on the screen');
 			assert.ok(await page.evaluate(() => [...document.querySelectorAll('audio')].some((a) => !a.paused)), 'playback stopped on the way in');
 			await page.locator('.screen .lyrics .now', { hasText: 'First line on the screen' }).waitFor({ timeout: 5000 });
-			assert.equal(await page.locator('.screen .lyrics .next').textContent(), 'A line a minute in');
+			assert.equal(
+				await page.locator('.screen .lyrics .now i').evaluate((el) => getComputedStyle(el).fontStyle),
+				'italic'
+			);
+			assert.ok(await page.locator('.screen .lyrics p').count() >= 5, 'the screen shows several lyric lines');
+			assert.equal(await page.locator('.screen .lyrics .next').first().textContent(), 'A line a minute in');
+			const layout = await page.evaluate(() => {
+				const box = (selector) => {
+					const { left, top, width, height } = document.querySelector(selector).getBoundingClientRect();
+					return { left, top, width, height };
+				};
+				return {
+					columns: getComputedStyle(document.querySelector('.screen .stage')).gridTemplateColumns.split(' ').length,
+					art: box('.screen .art'),
+					info: box('.screen .info'),
+					lyrics: box('.screen .lyrics')
+				};
+			});
+			assert.equal(layout.columns, 2, 'the wide layout should have two columns');
+			assert.ok(layout.info.left < layout.lyrics.left, 'song info should sit left of the lyrics');
+			assert.ok(layout.art.left <= layout.info.left + 1, 'artwork should align to the left of the information column');
+			assert.ok(layout.info.top >= layout.art.top + layout.art.height - 1, 'song info should sit below the artwork');
 			assert.match(await page.locator('.screen .up-next').textContent(), /Song 14b/);
 
 			await page.keyboard.press('ArrowRight');

@@ -13,6 +13,7 @@
 	import { activeLineIndex, lyricsWindow } from '#lib/client/lyrics.svelte.ts';
 	import { player } from '#lib/client/player.svelte.ts';
 	import { formatDuration } from '#lib/client/format.ts';
+	import { lyricsMarkup } from '#lib/lyrics-markup.ts';
 	import { prefersReducedMotion } from '#lib/client/sleeve-transition.svelte.ts';
 	import Icon from './Icon.svelte';
 
@@ -135,10 +136,10 @@
 								onclick={() => seekToLine(line.timeMs)}
 								title="Jump to {formatDuration((line.timeMs ?? 0) / 1000)}"
 							>
-								{line.text || '♪'}
+								{@html lyricsMarkup(line.text || '♪')}
 							</button>
 						{:else}
-							<p class="line static">{line.text || ' '}</p>
+							<p class="line static">{@html lyricsMarkup(line.text || ' ')}</p>
 						{/if}
 					</li>
 				{/each}

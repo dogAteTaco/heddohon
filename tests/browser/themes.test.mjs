@@ -13,7 +13,7 @@ import { subsonic, app, browser, context, select, pick, autosaved, optionsOf, sh
 
 setUpSuite();
 
-describe('Terminal, the default theme', () => {
+describe('Terminal theme', () => {
 	/*
 	 * The harness starts accounts in Liquid, which the rest of this file
 	 * measures, so each test here sets the theme and puts Liquid back.
@@ -352,7 +352,9 @@ describe('Terminal, the default theme', () => {
 		try {
 			await page.goto(app.url + '/settings', { waitUntil: 'networkidle' });
 			assert.equal(await page.locator('input[name=\"theme\"]').inputValue(), 'terminal');
-			assert.equal(new Map(await optionsOf(select(page, 'theme'))).get('terminal'), 'Terminal');
+			const themeOptions = await optionsOf(select(page, 'theme'));
+			assert.deepEqual(themeOptions.map(([value]) => value), ['dark', 'terminal', 'light', 'phosphor']);
+			assert.equal(new Map(themeOptions).get('terminal'), 'Terminal');
 			assert.deepEqual(await rows(), { scheme: 1, accent: 1, dots: 1, art: 1, aurora: 0, backdrop: 0, face: 'JetBrains Mono' });
 			// The rows follow the theme picked, and it saves as it is picked.
 			await autosaved(page, () => pick(select(page, 'theme'), 'dark'));

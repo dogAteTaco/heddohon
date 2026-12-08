@@ -19,10 +19,11 @@
 			!window.matchMedia('(prefers-reduced-motion: reduce)').matches
 	);
 
-	// The column scrolls on a wide screen and the document on a phone.
+	// Choose the column from its layout, not whether its current page happens to overflow:
+	// a newly navigated page may not have been inserted yet when this is read.
 	const scroller = (): Element | null => {
 		const main = document.querySelector('main.content');
-		return main && main.scrollHeight > main.clientHeight ? main : null;
+		return main && getComputedStyle(main).overflowY !== 'visible' ? main : null;
 	};
 </script>
 

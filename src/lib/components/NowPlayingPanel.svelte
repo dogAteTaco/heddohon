@@ -46,6 +46,7 @@
 	import Cover from './Cover.svelte';
 	import FavouriteButton from './FavouriteButton.svelte';
 	import Icon from './Icon.svelte';
+	import OverflowText from './OverflowText.svelte';
 	import LyricsView from './LyricsView.svelte';
 	import MixButton from './MixButton.svelte';
 	import QualityBadge from './QualityBadge.svelte';
@@ -570,12 +571,12 @@
 		<div class="head">
 			<div class="text" {@attach arrive(song?.id ?? null)}>
 				{#if song}
-					<h2 class="title hh-clamp-2" data-text={song.title}>{song.title}</h2>
-					<p class="artist hh-truncate">
+					<h2 class="title" data-text={song.title}><OverflowText text={song.title} speed={50} /></h2>
+					<p class="artist">
 						{#if song.artistId}
-							<a href="/artists/{song.artistId}">{song.artist ?? 'Unknown artist'}</a>
+							<a href="/artists/{song.artistId}"><OverflowText text={song.artist ?? 'Unknown artist'} speed={50} /></a>
 						{:else}
-							{song.artist ?? 'Unknown artist'}
+							<OverflowText text={song.artist ?? 'Unknown artist'} speed={50} />
 						{/if}
 					</p>
 					<p class="album hh-clamp-2 hh-muted">
@@ -1542,9 +1543,14 @@
 	}
 
 	.title {
+		min-width: 0;
 		margin: 0;
 		font-size: 1.375rem;
 		line-height: 1.15;
+	}
+
+	.artist {
+		min-width: 0;
 	}
 
 	.artist,
@@ -1560,6 +1566,8 @@
 	/* Underlined: this one links to the artist, and the line under it to the
 	   album. */
 	.artist a {
+		display: block;
+		min-width: 0;
 		text-decoration: underline;
 		text-underline-offset: 3px;
 		text-decoration-thickness: 1px;

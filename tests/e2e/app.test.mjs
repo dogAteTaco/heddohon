@@ -407,31 +407,31 @@ describe('settings', () => {
 		}
 	});
 
-	test('an account starts in the deployment\'s theme, Terminal unless it is set, and the sign-in page is drawn in it', async () => {
+	test('an account starts in the deployment\'s theme, Liquid unless it is set, and the sign-in page is drawn in it', async () => {
 		const colours = async (base, query) => {
 			const manifest = await (await fetch(`${base}/manifest.webmanifest${query}`)).json();
 			return [manifest.theme_color, manifest.background_color];
 		};
 		// Without the variable, which the harness otherwise sets.
-		const terminal = await startApp({ subsonicUrl: subsonic.url, jellyfinUrl: jellyfin.url, env: { HEDDOHON_DEFAULT_THEME: '' } });
+		const liquid = await startApp({ subsonicUrl: subsonic.url, jellyfinUrl: jellyfin.url, env: { HEDDOHON_DEFAULT_THEME: '' } });
 		try {
-			assert.match((await new Client(terminal.url).page('/login')).html, /data-theme="terminal"/);
-			const client = new Client(terminal.url);
+			assert.match((await new Client(liquid.url).page('/login')).html, /data-theme="dark"/);
+			const client = new Client(liquid.url);
 			await client.signIn({ username: 'testuser', password: 'testpass', backend: 'subsonic' });
-			assert.equal((await (await client.json('/api/settings', 'PATCH', {})).json()).theme, 'terminal');
+			assert.equal((await (await client.json('/api/settings', 'PATCH', {})).json()).theme, 'dark');
 			const head = async () => (await client.page('/albums')).html.split('</head>')[0];
-			assert.match(await head(), /data-theme="terminal"/);
-			assert.match(await head(), /name="theme-color" content="#08090a"/);
+			assert.match(await head(), /data-theme="dark"/);
+			assert.match(await head(), /name="theme-color" content="#0b0c0f"/);
 			assert.match(await head(), /rel="manifest" href="\/manifest\.webmanifest"/);
-			assert.deepEqual(await colours(terminal.url, ''), ['#08090a', '#08090a']);
+			assert.deepEqual(await colours(liquid.url, ''), ['#0b0c0f', '#0b0c0f']);
 
 			// Another theme is asked for by name, since the manifest is fetched without a cookie.
-			await client.json('/api/settings', 'PATCH', { theme: 'dark' });
-			assert.match(await head(), /rel="manifest" href="\/manifest\.webmanifest\?theme=dark"/);
-			assert.deepEqual(await colours(terminal.url, '?theme=dark'), ['#0b0c0f', '#0b0c0f']);
-			assert.deepEqual(await colours(terminal.url, '?theme=%22%3E'), ['#08090a', '#08090a'], 'anything else is the default theme\'s');
+			await client.json('/api/settings', 'PATCH', { theme: 'terminal' });
+			assert.match(await head(), /rel="manifest" href="\/manifest\.webmanifest\?theme=terminal"/);
+			assert.deepEqual(await colours(liquid.url, '?theme=terminal'), ['#08090a', '#08090a']);
+			assert.deepEqual(await colours(liquid.url, '?theme=%22%3E'), ['#0b0c0f', '#0b0c0f'], 'anything else is the default theme\'s');
 		} finally {
-			await terminal.stop();
+			await liquid.stop();
 		}
 
 		const paper = await startApp({ subsonicUrl: subsonic.url, jellyfinUrl: jellyfin.url, env: { HEDDOHON_DEFAULT_THEME: 'Paper' } });
@@ -1561,7 +1561,7 @@ describe('playback on another browser', () => {
 		const report = (client, state) => client.json('/api/together/state', 'POST', { state });
 		const song = (id, extra = {}) => ({ songId: id, title: `Song ${id.slice(1)}`, artist: 'Artist', album: 'Album', coverArt: 'al-3', duration: 180, position: 10, playing: true, ...extra });
 
-		test('live parties are discoverable only by compatible accounts that have not joined', async () => {
+		test('live parties are discoverable by compatible accounts when they are not currently listening', async () => {
 			const { client, party } = await host();
 			try {
 				assert.deepEqual((await (await client.json('/api/together/live')).json()).parties, [], 'the host saw its own party as joinable');
@@ -1577,6 +1577,18 @@ describe('playback on another browser', () => {
 				await otherBackend.signIn({ username: 'jfuser', password: 'jfpass', backend: 'jellyfin' });
 				assert.deepEqual((await (await otherBackend.json('/api/together/live')).json()).parties, []);
 				assert.equal((await new Client(app.url).json('/api/together/live')).status, 401);
+
+				const joined = await member(party);
+				try {
+					assert.deepEqual((await (await joined.client.json('/api/together/live')).json()).parties, [], 'an active member saw the party as joinable');
+					await joined.stream.cancel();
+					await joined.stream.closed;
+					assert.deepEqual((await (await joined.client.json('/api/together/live')).json()).parties, [
+						{ url: party.url, hostName: 'testuser', listeners: 0 }
+					], 'the member could not find the party again after leaving');
+				} finally {
+					await joined.stream.cancel();
+				}
 			} finally {
 				await client.json('/api/together', 'DELETE', {});
 			}

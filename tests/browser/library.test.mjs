@@ -976,6 +976,46 @@ describe('appears on', () => {
 	});
 });
 
+describe('artist release sections', () => {
+	test('EP and single cards appear after opening an artist from a filtered artist list', async () => {
+		const { page, problems } = await watchedPage();
+		subsonic.state.releaseTypes.set('al0', ['EP']);
+		subsonic.state.releaseTypes.set('al0x', ['Single']);
+		try {
+			await page.goto(app.url + '/artists', { waitUntil: 'networkidle' });
+			await page.getByRole('searchbox', { name: 'Filter artists' }).fill('Artist 0000');
+			await page.waitForURL(/\/artists\?q=Artist\+0000$/);
+			await page.locator('a.card[href="/artists/ar0"]').click();
+			await page.waitForURL('**/artists/ar0');
+
+			const epCard = page.locator('main section').filter({
+				has: page.getByRole('heading', { name: 'EPs', exact: true })
+			}).locator('a.card[href="/albums/al0"]');
+			await epCard.scrollIntoViewIfNeeded();
+			await page.waitForFunction(() => {
+				const card = document.querySelector('a.card[href="/albums/al0"]');
+				const rise = card?.closest('.hh-rise');
+				return rise && getComputedStyle(rise).opacity === '1';
+			});
+
+			const singleCard = page.locator('main section').filter({
+				has: page.getByRole('heading', { name: 'Singles', exact: true })
+			}).locator('a.card[href="/albums/al0x"]');
+			await singleCard.scrollIntoViewIfNeeded();
+			await page.waitForFunction(() => {
+				const card = document.querySelector('a.card[href="/albums/al0x"]');
+				const rise = card?.closest('.hh-rise');
+				return rise && getComputedStyle(rise).opacity === '1';
+			});
+		} finally {
+			subsonic.state.releaseTypes.delete('al0');
+			subsonic.state.releaseTypes.delete('al0x');
+			await page.close();
+		}
+		assert.deepEqual(problems, []);
+	});
+});
+
 describe('a capped section of albums', () => {
 	/*
 	 * "You might like" asks for eight. Rows of three on a phone left two cards

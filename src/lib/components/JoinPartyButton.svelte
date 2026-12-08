@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import Icon from './Icon.svelte';
 
@@ -9,7 +10,8 @@
 	let selectedUrl = $state('');
 	let dialog = $state<HTMLDialogElement | null>(null);
 	let loadError = $state<string | null>(null);
-	let refreshing = false;
+	let refreshing = $state(false);
+	let refreshInFlight: Promise<void> | null = null;
 
 	const selectedParty = $derived(parties.find((party) => party.url === selectedUrl) ?? parties[0] ?? null);
 	const singleParty = $derived(parties.length === 1 ? parties[0] : null);
@@ -23,24 +25,37 @@
 		}
 	});
 
-	async function refresh(): Promise<void> {
-		if (refreshing) return;
+	function refresh(): Promise<void> {
+		if (refreshInFlight) return refreshInFlight;
 		refreshing = true;
-		try {
-			const response = await fetch('/api/together/live');
-			if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
-			const result = (await response.json()) as { parties: LiveParty[] };
-			parties = result.parties;
-			loadError = null;
-		} catch {
-			loadError = 'Could not check for live listening parties.';
-		} finally {
-			refreshing = false;
-		}
+		refreshInFlight = (async () => {
+			try {
+				const response = await fetch('/api/together/live');
+				if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
+				const result = (await response.json()) as { parties: LiveParty[] };
+				parties = result.parties;
+				loadError = null;
+			} catch {
+				loadError = 'Could not check for live listening parties.';
+			} finally {
+				refreshing = false;
+				refreshInFlight = null;
+			}
+		})();
+		return refreshInFlight;
 	}
 
 	function joinUrl(party: LiveParty): string {
 		return `${party.url}?join=1`;
+	}
+
+	async function openPartyPicker(): Promise<void> {
+		await refresh();
+		if (parties.length === 1) {
+			await goto(joinUrl(parties[0]));
+			return;
+		}
+		if (!dialog?.open) dialog?.showModal();
 	}
 
 	onMount(() => {
@@ -55,48 +70,21 @@
 	});
 </script>
 
-{#if singleParty}
-	<a
-		class="trigger"
-		class:rail={variant === 'rail'}
-		class:inline={variant === 'inline'}
-		href={joinUrl(singleParty)}
-		title={label}
-		aria-label={label}
-		aria-describedby={loadError ? `live-party-status-${variant}` : undefined}
-	>
-		<Icon name="radio" size={variant === 'rail' ? 19 : 17} />
-		{#if variant === 'inline'}<span>{label}</span>{/if}
-	</a>
-{:else if parties.length > 1}
-	<button
-		class="trigger"
-		class:rail={variant === 'rail'}
-		class:inline={variant === 'inline'}
-		type="button"
-		title={label}
-		aria-label={label}
-		aria-haspopup="dialog"
-		aria-describedby={loadError ? `live-party-status-${variant}` : undefined}
-		onclick={() => dialog?.showModal()}
-	>
-		<Icon name="radio" size={variant === 'rail' ? 19 : 17} />
-		{#if variant === 'inline'}<span>{label}</span>{/if}
-	</button>
-{:else if loadError}
-	<button
-		class="trigger"
-		class:rail={variant === 'rail'}
-		class:inline={variant === 'inline'}
-		type="button"
-		title={loadError}
-		aria-label={`${loadError} Retry`}
-		onclick={() => void refresh()}
-	>
-		<Icon name="radio" size={variant === 'rail' ? 19 : 17} />
-		{#if variant === 'inline'}<span>Retry party search</span>{/if}
-	</button>
-{/if}
+<button
+	class="trigger"
+	class:rail={variant === 'rail'}
+	class:inline={variant === 'inline'}
+	type="button"
+	title={label}
+	aria-label={label}
+	aria-haspopup={parties.length === 1 ? undefined : 'dialog'}
+	aria-busy={refreshing}
+	aria-describedby={loadError ? `live-party-status-${variant}` : undefined}
+	onclick={() => void openPartyPicker()}
+>
+	<Icon name="radio" size={variant === 'rail' ? 19 : 17} />
+	{#if variant === 'inline'}<span>{label}</span>{/if}
+</button>
 
 <p id="live-party-status-{variant}" class="hh-visually-hidden" role="status">{loadError ?? ''}</p>
 
@@ -108,19 +96,27 @@
 		</form>
 	</header>
 	<div class="body">
-		<label for="live-party-select-{variant}">Live parties</label>
-		<select id="live-party-select-{variant}" class="hh-input" bind:value={selectedUrl}>
-			{#each parties as party (party.url)}
-				<option value={party.url}>
-					{party.hostName}'s party{party.listeners > 0 ? ` · ${party.listeners} listening` : ''}
-				</option>
-			{/each}
-		</select>
-		{#if loadError}<p class="error" role="status">{loadError}</p>{/if}
-		{#if selectedParty}
-			<a class="hh-button hh-button--primary join" href={joinUrl(selectedParty)}>
-				Join {selectedParty.hostName}'s party
-			</a>
+		{#if parties.length > 0}
+			<label for="live-party-select-{variant}">Live parties</label>
+			<select id="live-party-select-{variant}" class="hh-input" bind:value={selectedUrl}>
+				{#each parties as party (party.url)}
+					<option value={party.url}>
+						{party.hostName}'s party{party.listeners > 0 ? ` · ${party.listeners} listening` : ''}
+					</option>
+				{/each}
+			</select>
+			{#if selectedParty}
+				<a class="hh-button hh-button--primary join" href={joinUrl(selectedParty)}>
+					Join {selectedParty.hostName}'s party
+				</a>
+			{/if}
+		{:else if loadError}
+			<p class="error" role="status">{loadError}</p>
+			<button class="hh-button retry" type="button" onclick={() => void refresh()}>
+				Retry
+			</button>
+		{:else}
+			<p class="empty" role="status">No listening party is live right now. It may have ended.</p>
 		{/if}
 	</div>
 </dialog>
@@ -205,6 +201,15 @@
 	.error {
 		margin: 0;
 		color: var(--danger);
+	}
+
+	.empty {
+		margin: 0;
+		color: var(--text-muted);
+	}
+
+	.retry {
+		justify-self: start;
 	}
 
 	@media (min-width: 60.001rem) {

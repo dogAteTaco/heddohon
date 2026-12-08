@@ -58,6 +58,7 @@
 	import { together } from '#lib/client/together.svelte.ts';
 	import Seekbar from './Seekbar.svelte';
 	import Visualiser from './Visualiser.svelte';
+	import BlacklistButton from './BlacklistButton.svelte';
 
 	let { showQualityBadge = true }: { showQualityBadge?: boolean } = $props();
 
@@ -168,6 +169,9 @@
 	let moreOpen = $state(false);
 	/** The list of outputs under the volume row, where the browser has no picker of its own. */
 	let outputOpen = $state(false);
+
+	// Toggle to hide the played tracks on the queue panel
+	let hidePlayed = $state(true);
 
 	// The clock the sleep timer's countdown is read against. It ticks only while
 	// a timed sleep is set, and each tick re-renders the badge.
@@ -441,6 +445,7 @@
 							animate:flip={{ duration: motion(DUR.state), easing: easeOut }}
 							class:dragged={drag?.from === index}
 							style:translate={rowShift(index)}
+							hidden={(hidePlayed && index < player.index)}
 						>
 							{#snippet queueRow()}
 								<!-- The menu is a second way to what the row's buttons do. -->
@@ -528,10 +533,24 @@
 				{#if player.queue.length === 0}
 					<p class="queue-empty hh-muted">The queue is empty.</p>
 				{:else}
-					<button class="queue-clear" onclick={() => player.clearQueue()}>
-						<Icon name="trash" size={14} />
-						Clear queue
-					</button>
+					<div class="queue-actions">
+						<button class="queue-clear" onclick={() => player.clearQueue()}>
+							<Icon name="trash" size={14} />
+							Clear queue
+						</button>
+						{#if player.index > 0}
+							<button class="queue-clear" aria-pressed={hidePlayed} onclick={() => (hidePlayed = !hidePlayed)}>
+								{hidePlayed ? 'Show played' : 'Hide played'}
+							</button>
+						{/if}
+						{#if player.index > 0}
+							<button class="queue-clear" onclick={() => player.clearPlayed()}>
+								<Icon name="trash" size={14} />
+								Clear played
+							</button>
+						{/if}
+						
+					</div>
 				{/if}
 			</div>
 		{:else}
@@ -609,6 +628,10 @@
 				<div class="rounds">
 					<span class="round">
 						<FavouriteButton id={song.id} kind="song" starred={song.starred} size={19} />
+						
+					</span>
+					<span class="round">
+						<BlacklistButton id={song.id} kind="song" blacklisted={song.blacklisted} />
 					</span>
 					<button
 						class="round"
@@ -618,7 +641,7 @@
 					>
 						<Icon name="plus" size={19} />
 					</button>
-				</div>
+				</div>	
 			{/if}
 		</div>
 
@@ -1436,6 +1459,25 @@
 		box-shadow: inset 2px 0 0 var(--accent);
 	}
 
+	.row.current {
+		background: color-mix(in srgb, var(--accent) 12%, transparent);
+		box-shadow: inset 3px 0 0 var(--accent);
+		border-radius: 8px;
+	}
+
+	.row.current .row-title {
+		color: var(--accent);
+		font-weight: 600;
+	}
+
+	/* Queue actions */
+	.queue-actions {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+	}
+
 	/* A long press picks an entry (`selection.svelte.ts`); iOS would select its text instead. */
 	@media (pointer: coarse) {
 		.row {
@@ -1590,8 +1632,8 @@
 	   from the transport row's. */
 	.round,
 	.round :global(button) {
-		width: 2.75rem;
-		height: 2.75rem;
+		width: 2.25rem;
+		height: 2.25rem;
 		border-radius: 50%;
 		display: grid;
 		place-items: center;

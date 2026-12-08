@@ -829,6 +829,12 @@ class Player {
 		this.#persist();
 	}
 
+	clearPlayed() {
+		if (this.index <= 0) return;
+		this.queue.splice(0, this.index);
+		this.index = 0;
+			this.#persist();
+	}
 	async jumpTo(position: number) {
 		if (position < 0 || position >= this.queue.length) return;
 		this.direction = position >= this.index ? 1 : -1;

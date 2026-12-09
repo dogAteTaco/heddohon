@@ -72,8 +72,6 @@
 </script>
 
 <section class="suggestions" aria-label="Playlist suggestions">
-		<SectionHeader title="You might like" />
-		<p class="intro hh-muted">Songs from your library, matched by sound, artists, and genres.</p>
 		{#if error}<p class="error" role="alert">{error}</p>{/if}
 
 		{#if shownGroups.length === 0}
@@ -119,6 +117,11 @@
 <style>
 	.suggestions {
 		min-width: 0;
+	}
+
+	.suggestions :global(.section-header:first-of-type h2) {
+		font-size: 1.5rem;
+		font-weight: 600;
 	}
 
 	.intro {

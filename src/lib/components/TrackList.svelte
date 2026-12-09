@@ -251,14 +251,17 @@
 		{#each songs as song, index (song.id + ':' + index)}
 			{@const isCurrent = song.id === currentId}
 			{@const isSelected = selectable.has(index)}
-			{#if discs && (index === 0 || (songs[index - 1].disc ?? 1) !== (song.disc ?? 1))}
-				<li class="disc-header hh-eyebrow" aria-hidden="true">Disc {song.disc ?? 1}</li>
-			{/if}
-			<li
-				class:column-start={columns && index === Math.ceil(songs.length / 2)}
-				class:dragged={drag?.from === index}
-				style:translate={rowShift(index)}
-			>
+			{#if onadd && addedSongIds.has(song.id)}
+				<!-- Hide tracks already added to playlist in suggestion mode -->
+			{:else}
+				{#if discs && (index === 0 || (songs[index - 1].disc ?? 1) !== (song.disc ?? 1))}
+					<li class="disc-header hh-eyebrow" aria-hidden="true">Disc {song.disc ?? 1}</li>
+				{/if}
+				<li
+					class:column-start={columns && index === Math.ceil(songs.length / 2)}
+					class:dragged={drag?.from === index}
+					style:translate={rowShift(index)}
+				>
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex: this becomes a keyboard-operable button when rows are interactive. -->
 				<div
 					class="track"
@@ -546,6 +549,7 @@
 					<span class="duration hh-numeric hh-muted">{formatDuration(song.duration)}</span>
 				</div>
 			</li>
+			{/if}
 		{/each}
 	</ol>
 </Rise>

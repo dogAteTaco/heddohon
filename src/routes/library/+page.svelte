@@ -72,7 +72,7 @@
 			{#each data.recentlyAdded as album (album.id)}
 				<MediaCard
 					href="/albums/{album.id}"
-					title={albumTitle(album)}
+					title={albumTitle(album, data.settings.showAlbumVersion)}
 					subtitle={album.artist}
 					coverArt={album.coverArt}
 					transitionId={album.id}

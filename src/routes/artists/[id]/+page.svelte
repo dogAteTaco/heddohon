@@ -137,7 +137,7 @@
 				{#each group.albums as album (album.id)}
 					<MediaCard
 						href="/albums/{album.id}"
-						title={albumTitle(album)}
+						title={albumTitle(album, page.data.settings.showAlbumVersion)}
 						subtitle={album.year ? String(album.year) : null}
 						coverArt={album.coverArt}
 						transitionId={album.id}
@@ -154,7 +154,7 @@
 			{#each appearing as album (album.id)}
 				<MediaCard
 					href="/albums/{album.id}"
-					title={albumTitle(album)}
+					title={albumTitle(album, page.data.settings.showAlbumVersion)}
 					subtitle={[album.artist, album.year].filter(Boolean).join(' · ') || null}
 					coverArt={album.coverArt}
 					album={album}

@@ -966,6 +966,14 @@
 						<Select label="Default album sort" name="defaultAlbumSort" bind:value={settings.defaultAlbumSort} options={ALBUM_SORTS} />
 					</label>
 
+					<label class="row switch">
+						<span class="label">
+							Show album versions
+							<span class="hint hh-muted">Add the version to album names when the music server provides one.</span>
+						</span>
+						<Switch name="showAlbumVersion" bind:checked={settings.showAlbumVersion} />
+					</label>
+
 					{#if data.blacklisting}
 						<label class="row switch">
 							<span class="label">

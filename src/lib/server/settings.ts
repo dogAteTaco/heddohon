@@ -157,6 +157,8 @@ export interface UserSettings {
 	showQualityBadge: boolean;
 	/** Grid density on library pages. */
 	gridSize: 'compact' | 'comfortable' | 'roomy';
+	/** Append the album's version to its displayed name. */
+	showAlbumVersion: boolean;
 	/** Hide blacklisted tracks, albums and artists from catalog and search results. */
 	hideBlacklisted: boolean;
 	/**
@@ -251,6 +253,7 @@ const DEFAULT_SETTINGS: UserSettings = {
 	backdrop: 'drift',
 	showQualityBadge: true,
 	gridSize: 'comfortable',
+	showAlbumVersion: false,
 	hideBlacklisted: false,
 	uiScale: '100',
 	font: 'manrope',
@@ -365,6 +368,7 @@ function sanitizeSettings(input: unknown, base: UserSettings = defaultSettings()
 		listeningOtherApps: flag('listeningOtherApps'),
 		showQualityBadge: flag('showQualityBadge'),
 		gridSize: pick('gridSize', ['compact', 'comfortable', 'roomy'] as const, base.gridSize),
+		showAlbumVersion: flag('showAlbumVersion'),
 		hideBlacklisted: flag('hideBlacklisted'),
 		// Allowlisted like the theme: interpolated into the served HTML.
 		uiScale: pick('uiScale', ['100', '110', '125', '150', '175'] as const, base.uiScale),

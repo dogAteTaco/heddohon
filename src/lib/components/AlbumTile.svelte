@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { albumTitle } from '#lib/releases.ts';
+	import { page } from '$app/state';
 	import type { Album } from '#lib/types.ts';
 	import Cover from './Cover.svelte';
 	import { ambience } from '#lib/client/ambience.svelte.ts';
@@ -31,7 +32,7 @@
 >
 	<span class="thumb"><Cover coverArt={album.coverArt} size={96} alt="" radius="var(--r-sm)" /></span>
 	<span class="text">
-		<span class="title hh-truncate">{albumTitle(album)}</span>
+		<span class="title hh-truncate">{albumTitle(album, page.data.settings.showAlbumVersion)}</span>
 		{#if album.artist}
 			<span class="artist hh-truncate hh-muted">{album.artist}</span>
 		{/if}

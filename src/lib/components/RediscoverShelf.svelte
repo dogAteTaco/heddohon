@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { albumTitle } from '#lib/releases.ts';
+	import { page } from '$app/state';
 	import MediaCard from './MediaCard.svelte';
 	import MediaShelf from './MediaShelf.svelte';
 	import { playContainer } from '#lib/client/actions.ts';
@@ -32,7 +33,7 @@
 		{#each albums as album (album.id)}
 			<MediaCard
 				href="/albums/{album.id}"
-				title={albumTitle(album)}
+				title={albumTitle(album, page.data.settings.showAlbumVersion)}
 				subtitle={album.artist}
 				coverArt={album.coverArt}
 				transitionId={album.id}

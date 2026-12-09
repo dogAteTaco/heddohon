@@ -86,7 +86,7 @@
 			{#each data.albums as album (album.id)}
 				<MediaCard
 					href="/albums/{album.id}"
-					title={albumTitle(album)}
+					title={albumTitle(album, page.data.settings.showAlbumVersion)}
 					subtitle={[album.artist, album.year].filter(Boolean).join(' · ')}
 					coverArt={album.coverArt}
 					transitionId={album.id}

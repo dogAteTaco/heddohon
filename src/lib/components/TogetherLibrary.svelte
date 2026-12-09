@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { page } from '$app/state';
 	/**
 	 * The host's library, for a participant of a listen-together party while
 	 * the host lets the party add. Every result has artwork and an Add button.
@@ -180,7 +181,7 @@
 		if (!result) return;
 		albumInfo = result.album;
 		albumSongs = result.songs;
-		trail = [...trail, { kind: 'album', album: { id: album.id, name: albumTitle(result.album) } }];
+		trail = [...trail, { kind: 'album', album: { id: album.id, name: albumTitle(result.album, page.data.settings.showAlbumVersion) } }];
 	}
 
 	async function back() {
@@ -235,7 +236,7 @@
 				<span class="thumb" role="cell">
 					{#if coverUrl(album.coverArt)}<img src={coverUrl(album.coverArt) ?? ''} alt="" loading="lazy" decoding="async" />{:else}<Icon name="album" size={18} />{/if}
 				</span>
-				<span class="title hh-truncate" role="cell">{albumTitle(album)}</span>
+				<span class="title hh-truncate" role="cell">{albumTitle(album, page.data.settings.showAlbumVersion)}</span>
 				<span class="hh-muted hh-truncate" role="cell">{album.artist ?? 'Unknown artist'}</span>
 				<span class="hh-muted hh-numeric year" role="cell">{album.year ?? ''}</span>
 			</button>

@@ -425,6 +425,7 @@ export const actions: Actions = {
 			crossfadeSeconds: Number(form.get('crossfadeSeconds')),
 			crossfadeWithinAlbum: bool('crossfadeWithinAlbum'),
 			gridSize: form.get('gridSize'),
+			showAlbumVersion: bool('showAlbumVersion'),
 			hideBlacklisted: bool('hideBlacklisted'),
 			uiScale: form.get('uiScale'),
 			font: form.get('font'),

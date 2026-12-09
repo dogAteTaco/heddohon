@@ -305,6 +305,8 @@ export interface MediaBackend {
 	getSongs(cred: StoredCredential, ids: string[]): Promise<Song[]>;
 	getRandomSongs(cred: StoredCredential, limit: number): Promise<Song[]>;
 	getStarred(cred: StoredCredential): Promise<SearchResults>;
+	/** Blacklisted songs, albums and artists where the server can list them. */
+	getBlacklisted?(cred: StoredCredential): Promise<SearchResults>;
 	search(cred: StoredCredential, query: string, limit: number): Promise<SearchResults>;
 
 	/**

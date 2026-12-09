@@ -1,4 +1,5 @@
 import type { Album, BlacklistOverride, SearchResults, Song } from '#lib/types.ts';
+import { UpstreamError } from './backends/http';
 import type { LibraryContext } from './library';
 import { remembered } from './listings';
 
@@ -103,6 +104,14 @@ export async function albumsWithoutBlacklist(
 
 /** Every blacklisted item in the library; songs arrive in pages from the backend. */
 export async function blacklistedItems(ctx: LibraryContext): Promise<SearchResults> {
+	if (ctx.backend.getBlacklisted) {
+		try {
+			return await ctx.backend.getBlacklisted(ctx.credential);
+		} catch (err) {
+			if (!(err instanceof UpstreamError) || err.kind !== 'not_found') throw err;
+		}
+	}
+
 	const scope = { accountId: ctx.accountId, credential: ctx.credential };
 	const albums = async (): Promise<Album[]> => {
 		const blacklisted: Album[] = [];

@@ -1,4 +1,5 @@
-import { error, type PageServerLoad } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
+import type { PageServerLoad } from './$types';
 import { blacklistedItems } from '#lib/server/blacklist.ts';
 import { library, libraryContext } from '#lib/server/library.ts';
 import { listingHeld, remembered } from '#lib/server/listings.ts';

@@ -155,6 +155,7 @@ describe('blacklists', () => {
 
 			await page.goto(app.url + '/blacklisted?tab=songs', { waitUntil: 'networkidle' });
 			assert.equal(await page.getByRole('heading', { name: 'Blacklisted', exact: true }).count(), 1);
+			assert.equal(subsonic.calls.get('getBlacklisted'), 1, 'the page did not use the blacklist listing endpoint');
 			assert.equal(await page.locator('main .track', { hasText: 'Song 5a' }).count(), 1);
 			assert.equal(await page.locator('nav.rail a[href="/blacklisted"]').count(), 1);
 			assert.equal(await page.getByRole('button', { name: 'Remove song from blacklist' }).count(), 1);

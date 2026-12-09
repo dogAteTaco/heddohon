@@ -661,6 +661,30 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 				const artists = [...state.starred.keys()].filter((id) => id.startsWith('ar')).map((id) => artist(index(id)));
 				return send(ok({ starred2: { song: songs, album: albums, artist: artists } }));
 			}
+			case 'getBlacklisted': {
+				const songs = [...state.blacklisted]
+					.filter((id) => id.startsWith('s'))
+					.map((id) => song(index(id), id.endsWith('b') ? 'b' : 'a'));
+				const albums = [...state.blacklisted]
+					.filter((id) => id.startsWith('al'))
+					.map((id) => album(index(id), id));
+				const artists = [...state.blacklisted]
+					.filter((id) => id.startsWith('ar'))
+					.map((id) => artist(index(id)));
+				return send(ok({ blacklisted: { song: songs, album: albums, artist: artists } }));
+			}
+			case 'getBlacklisted': {
+				const songs = [...state.blacklisted]
+					.filter((id) => id.startsWith('s'))
+					.map((id) => song(index(id), id.endsWith('b') ? 'b' : 'a'));
+				const albums = [...state.blacklisted]
+					.filter((id) => id.startsWith('al'))
+					.map((id) => album(index(id), id));
+				const artists = [...state.blacklisted]
+					.filter((id) => id.startsWith('ar'))
+					.map((id) => artist(index(id)));
+				return send(ok({ blacklisted: { song: songs, album: albums, artist: artists } }));
+			}
 			case 'star':
 				for (const id of [...p.getAll('id'), ...p.getAll('albumId'), ...p.getAll('artistId')]) state.starred.set(id, new Date().toISOString());
 				return send(ok({}));

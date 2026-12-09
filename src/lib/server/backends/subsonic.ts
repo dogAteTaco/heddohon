@@ -147,7 +147,15 @@ function formBody(params: UpstreamParams): string {
  * and 12 songs gave 32 from `search3`, and 2 albums of 15). A call that names a
  * library itself, as the Folders page does, keeps its own.
  */
-const BROWSING = new Set(['getAlbumList2.view', 'getArtists.view', 'search3.view', 'getRandomSongs.view', 'getSongsByGenre.view', 'getStarred2.view']);
+const BROWSING = new Set([
+	'getAlbumList2.view',
+	'getArtists.view',
+	'search3.view',
+	'getRandomSongs.view',
+	'getSongsByGenre.view',
+	'getStarred2.view',
+	'getBlacklisted.view'
+]);
 
 async function call<T extends Record<string, unknown>>(
 	cred: StoredCredential,
@@ -172,6 +180,9 @@ async function call<T extends Record<string, unknown>>(
 		throw new UpstreamError('The music server rejected these credentials', 401, 'auth');
 	}
 	if (!response.ok) {
+		if (method === 'getBlacklisted.view' && response.status === 404) {
+			throw new UpstreamError('Blacklisted listing is not supported by this server', 404, 'not_found');
+		}
 		throw new UpstreamError(`Music server returned HTTP ${response.status}`, 502);
 	}
 
@@ -1051,6 +1062,19 @@ export const subsonicBackend: MediaBackend = {
 			albums: asArray(starred.album as Record<string, any>[]).map(toAlbum),
 			artists: asArray(starred.artist as Record<string, any>[]).map(toArtist),
 			songs: asArray(starred.song as Record<string, any>[]).map(toSong)
+		};
+	},
+
+	async getBlacklisted(cred): Promise<SearchResults> {
+		const body = await call<{ blacklisted?: Record<string, any> }>(cred, 'getBlacklisted.view');
+		const blacklisted = body.blacklisted;
+		if (!blacklisted) {
+			throw new UpstreamError('Music server did not return its blacklisted items', 502, 'protocol');
+		}
+		return {
+			albums: asArray(blacklisted.album as Record<string, any>[]).map(toAlbum),
+			artists: asArray(blacklisted.artist as Record<string, any>[]).map(toArtist),
+			songs: asArray(blacklisted.song as Record<string, any>[]).map(toSong)
 		};
 	},
 

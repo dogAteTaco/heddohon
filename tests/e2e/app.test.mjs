@@ -1010,6 +1010,19 @@ describe('favourites', () => {
 	});
 });
 
+describe('blacklists', () => {
+	test('the blacklist page uses the server listing operation instead of walking the library', async () => {
+		subsonic.calls.reset();
+		await asFreshAccount('blacklisted-listing', async (client) => {
+			const page = await client.page('/blacklisted?tab=songs');
+			assert.equal(page.response.status, 200, explain('the blacklisted page did not load'));
+			assert.equal(subsonic.calls.get('getBlacklisted'), 1);
+			assert.equal(subsonic.calls.get('getAlbumList2'), 0);
+			assert.equal(subsonic.calls.get('search3'), 0);
+		});
+	});
+});
+
 describe('Jellyfin albums by play', () => {
 	/** The albums a page links to, in order, each once. */
 	const albumOrder = (html) => [...new Set([...html.matchAll(/href="\/albums\/(b\d)"/g)].map((m) => m[1]))];

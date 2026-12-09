@@ -6030,6 +6030,36 @@ describe('internet radio', () => {
 		}
 	});
 
+	test('ICY audio is clean and its metadata belongs to the stream and session', async () => {
+		const text = Buffer.from("StreamTitle='Artist - Song';");
+		const length = Math.ceil(text.length / 16);
+		host.state.audio = {
+			icyInterval: 4,
+			keepOpen: true,
+			body: Buffer.concat([Buffer.from('abcd'), Buffer.from([length]), text, Buffer.alloc(length * 16 - text.length), Buffer.from('efgh'), Buffer.from([0])])
+		};
+		const token = '0123456789abcdef0123456789abcdef';
+		const metadata = `/api/radio/1/metadata?playback=${token}`;
+		const other = new Client(on.url);
+		await other.signIn({ username: 'testuser', password: 'testpass', backend: 'subsonic' });
+		let reader;
+		try {
+			const response = await listener.request(`/api/radio/1/stream?playback=${token}`);
+			reader = response.body.getReader();
+			let audio = '';
+			while (audio.length < 8) audio += Buffer.from((await reader.read()).value).toString();
+			assert.equal(audio, 'abcdefgh');
+			assert.equal(host.state.icyRequested, '1');
+			assert.deepEqual(await (await listener.json(metadata)).json(), { title: 'Artist - Song' });
+			assert.deepEqual(await (await other.json(metadata)).json(), { title: null });
+			assert.deepEqual(await (await listener.json(`/api/radio/2/metadata?playback=${token}`)).json(), { title: null });
+			assert.equal((await new Client(on.url).json(metadata)).status, 401);
+		} finally {
+			await reader?.cancel();
+			host.state.audio = null;
+		}
+	});
+
 	test('what is not an audio stream is not passed on', async () => {
 		for (const id of ['5', '6']) {
 			const response = await stream(id);

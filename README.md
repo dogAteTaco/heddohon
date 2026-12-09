@@ -57,7 +57,7 @@ Settings (`cd settings/security`), and `eq` sets the equaliser (`eq bass`).
 
 - Original files up to FLAC 24/192, or transcoded to MP3, Opus or AAC.
 - Crossfade, ReplayGain, a sleep timer and an equaliser with AutoEq headphone corrections.
-- Synced lyrics, instant mixes, internet radio, and casting to Chromecast and AirPlay.
+- Synced lyrics, instant mixes, internet radio with ICY now-playing metadata when available, and casting to Chromecast and AirPlay.
 - Scrobbling to Last.fm and ListenBrainz.
 - Two-step sign-in with an authenticator app or passkeys, and single sign-on through an OpenID Connect provider (Authelia, Authentik, Keycloak, Pocket ID).
 - Desktop apps for Linux and Windows, and an experimental Android app (Android 14 and later).

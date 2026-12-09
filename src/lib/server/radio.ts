@@ -43,6 +43,7 @@ import { config } from './config';
 import { log, reason } from './log';
 import { MEDIA_CSP } from './proxy';
 import { isPublic, privateAllowedAfter } from './radio-guard';
+import { IcyMetadata } from './icy';
 import { APP_VERSION } from './version';
 
 /** To the first byte of the answer. After that only the stall limit below applies. */
@@ -128,7 +129,7 @@ function request(url: URL, signal: AbortSignal, mayBePrivate: boolean): Promise<
 	return new Promise((resolve, reject) => {
 		const outgoing = (url.protocol === 'https:' ? https : http).request(url, {
 			method: 'GET',
-			headers: { accept: 'audio/*', 'user-agent': `Heddohon/${APP_VERSION} (https://github.com/zorcerer/heddohon)` },
+			headers: { accept: 'audio/*', 'icy-metadata': '1', 'user-agent': `Heddohon/${APP_VERSION} (https://github.com/zorcerer/heddohon)` },
 			lookup: guardedLookup(mayBePrivate),
 			// Its own connection: a kept one was looked up under an earlier request's rule.
 			agent: false,
@@ -169,6 +170,17 @@ async function firstInPlaylist(response: http.IncomingMessage): Promise<string |
 }
 
 const active = new Map<string, number>();
+const metadata = new Map<string, { station: string; title: string | null }>();
+
+function metadataKey(session: AuthenticatedSession, token: string): string {
+	return `${session.handle}:${token}`;
+}
+
+export function stationMetadata(session: AuthenticatedSession, station: string, token: string): string | null {
+	if (!/^[a-f0-9]{32}$/.test(token)) return null;
+	const entry = metadata.get(metadataKey(session, token));
+	return entry?.station === station ? entry.title : null;
+}
 
 /**
  * The stream of station `id` for this session, as a response to send on.
@@ -177,7 +189,7 @@ const active = new Map<string, number>();
  * station does not answer, `not_audio` when it answers with something else,
  * `busy` past `MAX_STREAMS_PER_ACCOUNT`.
  */
-export async function openStation(session: AuthenticatedSession, id: string, client: AbortSignal): Promise<Response> {
+export async function openStation(session: AuthenticatedSession, id: string, client: AbortSignal, token: string | null = null): Promise<Response> {
 	const station = (await sources(session)).find((entry) => entry.id === id);
 	if (!station) throw new RadioError('No such station', 'unknown');
 
@@ -239,13 +251,30 @@ export async function openStation(session: AuthenticatedSession, id: string, cli
 		}
 
 		const upstream = response;
+		const rawInterval = upstream.headers['icy-metaint'];
+		const interval = typeof rawInterval === 'string' && /^\d+$/.test(rawInterval) ? Number(rawInterval) : 0;
+		if (rawInterval !== undefined && (!Number.isSafeInteger(interval) || interval <= 0)) {
+			upstream.destroy();
+			throw new RadioError('The station sent an invalid ICY metadata interval', 'not_audio');
+		}
+		const key = token && /^[a-f0-9]{32}$/.test(token) ? metadataKey(session, token) : null;
+		const entry = { station: id, title: null as string | null };
+		if (key) metadata.set(key, entry);
 		upstream.setTimeout(STALL_TIMEOUT_MS, () => upstream.destroy(new Error('The station stopped sending')));
 		upstream.once('close', () => {
+			if (key && metadata.get(key) === entry) metadata.delete(key);
 			release();
 			client.removeEventListener('abort', stop);
 		});
+		let audio: Readable = upstream;
+		if (interval) {
+			const icy = new IcyMetadata(interval, (title) => (entry.title = title || null));
+			upstream.once('error', (err) => icy.destroy(err));
+			icy.once('close', () => upstream.destroy());
+			audio = upstream.pipe(icy);
+		}
 		log.debug('radio', { station: station.id, host: url.host, type });
-		return new Response(Readable.toWeb(upstream) as ReadableStream<Uint8Array>, {
+		return new Response(Readable.toWeb(audio) as ReadableStream<Uint8Array>, {
 			headers: {
 				'content-type': type,
 				// As on the music server's own media: inert if it is opened as a page. See `MEDIA_CSP`.

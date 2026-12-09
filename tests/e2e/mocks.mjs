@@ -1299,14 +1299,22 @@ This is a list of all equalization profiles.
  */
 export async function startStationHost() {
 	const calls = counter();
-	const state = { audio: null };
+	const state = { audio: null, radioClients: new Set(), icyRequested: null };
 	const server = await listen((req, res) => {
 		const { pathname } = new URL(req.url, 'http://x');
 		calls.hit(pathname);
 		const live = `http://${req.headers.host}/live`;
 		switch (pathname) {
 			case '/live': {
+				state.icyRequested = req.headers['icy-metadata'];
 				res.setHeader('content-type', state.audio?.type ?? 'audio/mpeg');
+				if (state.audio?.icyInterval) res.setHeader('icy-metaint', state.audio.icyInterval);
+				if (state.audio?.keepOpen) {
+					state.radioClients.add(res);
+					res.on('close', () => state.radioClients.delete(res));
+					res.write(state.audio.body);
+					return;
+				}
 				return res.end(state.audio?.body ?? Buffer.alloc(2000, 7));
 			}
 			case '/moved':

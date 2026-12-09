@@ -20,7 +20,7 @@ import type { Correction } from '#lib/autoeq.ts';
 import type { UserSettings } from '#lib/server/settings.ts';
 import { AudioChain } from './audiochain';
 import { coverUrl, streamUrl } from './format';
-import { radioStreamUrl } from './radio';
+import { radioMetadataUrl, radioStreamUrl, radioTitle } from './radio';
 import { fadeSeconds } from './transition';
 import { volumeGain } from './volume';
 
@@ -254,6 +254,14 @@ class Player {
 	settings = $state<UserSettings | null>(null);
 
 	current = $derived<Song | null>(this.queue[this.index] ?? null);
+	radioNowPlaying = $state<{ id: string; title: string } | null>(null);
+	displayCurrent = $derived.by(() => {
+		const song = this.current;
+		const metadata = this.radioNowPlaying;
+		return song?.live && metadata?.id === song.id
+			? { ...song, ...radioTitle(metadata.title, song.title) }
+			: song;
+	});
 	upNext = $derived<Song | null>(this.queue[this.index + 1] ?? null);
 	hasQueue = $derived(this.queue.length > 0);
 	/** Whether a press on next has somewhere to go. */
@@ -383,6 +391,8 @@ class Player {
 	 */
 	#castUrls: Map<string, string> | null = null;
 	#castUrlsAt = 0;
+	#radioToken: string | null = null;
+	#radioPoll: AbortController | null = null;
 
 	/** The track after this one, wrapping to the first under repeat-all. */
 	get #following(): Song | null {
@@ -571,7 +581,12 @@ class Player {
 	 * from the first request.
 	 */
 	#srcOf(song: Song, whole = false): string {
-		if (song.live) return radioStreamUrl(song.id);
+		if (song.live) {
+			this.#stopRadioPolling();
+			this.radioNowPlaying = null;
+			this.#radioToken = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+			return radioStreamUrl(song.id, this.#radioToken);
+		}
 		const src = this.#castUrls?.get(song.id) ?? streamUrl(song.id, this.deliveryMode);
 		if (!whole || !this.settings?.transcode) return src;
 		return `${src}${src.includes('?') ? '&' : '?'}whole=1`;
@@ -637,6 +652,7 @@ class Player {
 	}
 
 	detach() {
+		this.#stopRadioPolling();
 		for (const off of this.#detachers) off();
 		this.#detachers = [];
 		for (const off of this.#lifecycleOff) off();
@@ -1005,6 +1021,9 @@ class Player {
 	}
 
 	stop() {
+		this.#stopRadioPolling();
+		this.#radioToken = null;
+		this.radioNowPlaying = null;
 		this.engaged = false;
 		this.#cancelRecovery();
 		this.#releaseSeek();
@@ -1325,6 +1344,9 @@ class Player {
 	async #loadCurrent(autoplay: boolean, resume = false) {
 		const song = this.current;
 		if (!song || !this.#primary) return;
+		this.#stopRadioPolling();
+		this.#radioToken = null;
+		this.radioNowPlaying = null;
 
 		if (!resume) this.#pendingSeek = null;
 
@@ -1850,6 +1872,7 @@ class Player {
 			// A play from the lock screen or a retry, not only from `play()`.
 			this.#chain?.resume();
 			this.playing = true;
+			this.#startRadioPolling();
 			this.loading = false;
 			this.#reportStart();
 			this.#syncMediaSessionState();
@@ -1857,6 +1880,7 @@ class Player {
 
 		on('pause', () => {
 			this.playing = false;
+			this.#stopRadioPolling();
 			this.#syncMediaSessionState();
 		});
 
@@ -2273,6 +2297,36 @@ class Player {
 	}
 
 	// ── OS media keys / lock screen ────────────────────────────────────────
+
+	#stopRadioPolling() {
+		this.#radioPoll?.abort();
+		this.#radioPoll = null;
+	}
+
+	#startRadioPolling() {
+		const song = this.current;
+		const token = this.#radioToken;
+		if (!song?.live || !token || this.#radioPoll) return;
+		const controller = new AbortController();
+		this.#radioPoll = controller;
+		const poll = async () => {
+			try {
+				const response = await fetch(radioMetadataUrl(song.id, token), { signal: controller.signal });
+				if (!response.ok) throw new Error(`HTTP ${response.status}`);
+				const data: { title: string | null } = await response.json();
+				if (controller.signal.aborted || this.current !== song || this.#radioToken !== token) return;
+				const title = typeof data.title === 'string' && data.title ? data.title : null;
+				if (title !== (this.radioNowPlaying?.title ?? null)) {
+					this.radioNowPlaying = title ? { id: song.id, title } : null;
+					this.#updateMediaSession(this.displayCurrent ?? song);
+				}
+			} catch (err) {
+				if (!controller.signal.aborted) console.warn('Could not read radio metadata', err);
+			}
+			if (!controller.signal.aborted) setTimeout(poll, 3000);
+		};
+		void poll();
+	}
 
 	#updateMediaSession(song: Song) {
 		if (!browser || !('mediaSession' in navigator)) return;

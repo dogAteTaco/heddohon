@@ -784,6 +784,60 @@ describe('a shelf at the edge of the content column', () => {
 });
 
 describe('internet radio', () => {
+	test('ICY titles update the player and lock screen without another station connection', async () => {
+		const host = await startStationHost();
+		const interval = 4096;
+		const wav = silentWav(30);
+		const framed = (audio, title) => {
+			const chunks = [];
+			for (let offset = 0; offset + interval <= audio.length; offset += interval) {
+				chunks.push(audio.subarray(offset, offset + interval));
+				if (offset === 0 && title !== null) {
+					const text = Buffer.from(`StreamTitle='${title}';`);
+					const length = Math.ceil(text.length / 16);
+					chunks.push(Buffer.from([length]), text, Buffer.alloc(length * 16 - text.length));
+				} else chunks.push(Buffer.from([0]));
+			}
+			return Buffer.concat(chunks);
+		};
+		host.state.audio = { type: 'audio/wav', icyInterval: interval, keepOpen: true, body: framed(wav.subarray(0, interval * 16), 'First Artist - First Song') };
+		subsonic.state.radio = [{ id: '1', name: 'Mock FM', streamUrl: `${host.url}/live` }];
+		const on = await startApp({
+			subsonicUrl: subsonic.url,
+			jellyfinUrl: jellyfin.url,
+			env: { HEDDOHON_REMOTE_CONTROL: 'false', HEDDOHON_RADIO_PRIVATE: 'true' }
+		});
+		const view = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+		try {
+			await view.request.post(`${on.url}/login`, {
+				form: { username: 'testuser', password: 'testpass', backend: 'subsonic', next: '/' },
+				headers: { origin: on.url, accept: 'text/html' },
+				maxRedirects: 0
+			});
+			const page = await view.newPage();
+			await page.goto(`${on.url}/radio`);
+			await page.getByRole('button', { name: 'Play Mock FM' }).click();
+			const panel = page.locator('aside.panel');
+			await page.waitForFunction(() => document.querySelector('aside.panel h2.title .ticker')?.textContent === 'First Song');
+			assert.equal(await panel.locator('.artist').innerText(), 'First Artist');
+			assert.equal(await panel.locator('.album').innerText(), 'Mock FM');
+			assert.equal(await page.evaluate(() => navigator.mediaSession.metadata?.title), 'First Song');
+			assert.equal(host.state.icyRequested, '1');
+			assert.equal(host.calls.get('/live'), 1);
+			for (const res of host.state.radioClients) res.write(framed(wav.subarray(interval * 16, interval * 32), 'Second Artist - Second Song'));
+			await page.waitForFunction(() => document.querySelector('aside.panel h2.title .ticker')?.textContent === 'Second Song');
+			assert.equal(await panel.locator('.artist').innerText(), 'Second Artist');
+			for (const res of host.state.radioClients) res.write(framed(wav.subarray(interval * 32, interval * 48), ''));
+			await page.waitForFunction(() => document.querySelector('aside.panel h2.title .ticker')?.textContent === 'Mock FM');
+			assert.equal(await panel.locator('.artist').innerText(), 'Internet radio');
+		} finally {
+			subsonic.state.radio = [];
+			await view.close();
+			await on.stop();
+			await host.close();
+		}
+	});
+
 	test('a station plays as a live item: no seeking, no track actions, nothing reported or saved', async () => {
 		const host = await startStationHost();
 		host.state.audio = { type: 'audio/wav', body: silentWav(30) };
@@ -825,7 +879,7 @@ describe('internet radio', () => {
 			const panel = page.locator('aside.panel');
 			assert.equal(await panel.locator('h2.title').innerText(), 'Mock FM');
 			assert.match(await panel.locator('.times').innerText(), /Live/);
-			assert.match(await page.evaluate(() => [...document.querySelectorAll('audio')].find((a) => !a.paused).src), /\/api\/radio\/1\/stream$/);
+			assert.match(await page.evaluate(() => [...document.querySelectorAll('audio')].find((a) => !a.paused).src), /\/api\/radio\/1\/stream\?playback=[a-f0-9]{32}$/);
 			// Nothing to favour, list, read, inspect or share.
 			assert.equal(await panel.getByRole('button', { name: 'Add to playlist' }).count(), 0);
 			assert.equal(await panel.locator('.rounds').count(), 0);
@@ -854,7 +908,7 @@ describe('internet radio', () => {
 
 			// A station that is not a stream says so in the player, and the page stays up.
 			await page.getByRole('button', { name: 'Play A web page' }).click();
-			await page.waitForFunction(() => document.querySelector('aside.panel h2.title')?.textContent === 'A web page');
+			await page.waitForFunction(() => document.querySelector('aside.panel h2.title .ticker')?.textContent === 'A web page');
 			await page.waitForTimeout(500);
 			assert.deepEqual(problems, []);
 		} finally {

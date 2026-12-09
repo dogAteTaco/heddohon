@@ -84,7 +84,7 @@
 		};
 	}
 
-	const song = $derived(player.current);
+	const song = $derived(player.displayCurrent);
 
 	/*
 	 * Duotone's second tone (Terminal, `data-art="duotone"`): the colour of the

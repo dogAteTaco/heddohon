@@ -52,7 +52,7 @@
 	const path = $derived(navigating.to?.url.pathname ?? page.url.pathname);
 	const activeIndex = $derived(TABS.findIndex((tab) => tab.pattern.test(path)));
 
-	const song = $derived(player.current);
+	const song = $derived(player.displayCurrent);
 
 	/*
 	 * Next and previous are a swipe along the song, with no key for them. The

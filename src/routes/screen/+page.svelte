@@ -22,7 +22,7 @@
 	/** One press of up or down on a remote. */
 	const VOLUME_STEP = 0.05;
 
-	const song = $derived(player.current);
+	const song = $derived(player.displayCurrent);
 	const next = $derived(player.upNext);
 	const progress = $derived(player.duration > 0 ? Math.min(1, player.currentTime / player.duration) : 0);
 

@@ -13,8 +13,20 @@ import type { RadioStation, Song } from '#lib/types.ts';
 const PREFIX = 'radio:';
 
 /** Where the element fetches a station from; `server/radio.ts` passes its stream on. */
-export function radioStreamUrl(songId: string): string {
-	return `/api/radio/${encodeURIComponent(songId.slice(PREFIX.length))}/stream`;
+export function radioStreamUrl(songId: string, playback: string): string {
+	return `/api/radio/${encodeURIComponent(songId.slice(PREFIX.length))}/stream?playback=${playback}`;
+}
+
+export function radioMetadataUrl(songId: string, playback: string): string {
+	return `/api/radio/${encodeURIComponent(songId.slice(PREFIX.length))}/metadata?playback=${playback}`;
+}
+
+export function radioTitle(title: string, station: string): { title: string; artist: string; album: string } {
+	const separator = title.indexOf(' - ');
+	if (separator > 0 && title.slice(separator + 3).trim()) {
+		return { artist: title.slice(0, separator).trim(), title: title.slice(separator + 3).trim(), album: station };
+	}
+	return { title, artist: station, album: '' };
 }
 
 /** The queue's id for a station, which no library track has. */

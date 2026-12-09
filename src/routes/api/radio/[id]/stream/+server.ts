@@ -9,12 +9,12 @@ import { openStation, RadioError, radioEnabled } from '#lib/server/radio.ts';
  * The id is one from the music server's list for this account. Failures are
  * reported in general terms: the station's address stays in the log.
  */
-export const GET: RequestHandler = async ({ locals, params, request }) => {
+export const GET: RequestHandler = async ({ locals, params, request, url }) => {
 	const session = locals.session;
 	if (!session) error(401, 'Not signed in');
 	if (!radioEnabled(session)) error(404, 'Not found');
 	try {
-		const response = await openStation(session, params.id, request.signal);
+		const response = await openStation(session, params.id, request.signal, url.searchParams.get('playback'));
 		return tiedToSession(session, request.signal, response);
 	} catch (err) {
 		if (err instanceof RadioError) {

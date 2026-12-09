@@ -74,7 +74,15 @@
 	const partyCanAdd = $derived(page.data.party?.access === 'add');
 	const currentId = $derived(partyMode ? null : (player.current?.id ?? null));
 
-	const credited = (song: Song) => Boolean(song.artist) && song.artist !== albumArtist;
+	const artistCredits = (song: Song) => {
+		const credits = song.artistCredits?.length
+			? song.artistCredits
+			: song.artist
+				? [{ id: song.artistId, name: song.artist }]
+				: [];
+		return credits.filter((credit) => credit.name !== albumArtist);
+	};
+	const credited = (song: Song) => artistCredits(song).length > 0;
 	const blocked = (song: Song) =>
 		song.blockedByParentBlacklist === true || isBlacklisted('song', song.id, song.blacklisted);
 
@@ -398,11 +406,14 @@
 						{#if credited(song) || (showAlbum && song.album) || (displayOnly && song.addedBy)}
 							<span class="sub hh-truncate hh-muted">
 								{#if credited(song)}
-									{#if displayOnly}
-										<span>{song.artist}</span>
-									{:else}
-										<a href={song.artistId ? `/artists/${song.artistId}` : '#'}>{song.artist}</a>
-									{/if}
+									{#each artistCredits(song) as credit, creditIndex (credit.id ?? credit.name)}
+										{#if creditIndex}<span class="sep" aria-hidden="true">·</span>{/if}
+										{#if displayOnly}
+											<span>{credit.name}</span>
+										{:else}
+											<a href={credit.id ? `/artists/${credit.id}` : '#'}>{credit.name}</a>
+										{/if}
+									{/each}
 								{/if}
 								{#if showAlbum && song.album}
 									{#if credited(song)}<span class="sep" aria-hidden="true">·</span>{/if}

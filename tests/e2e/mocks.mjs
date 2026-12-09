@@ -168,6 +168,8 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 		coverColors: new Map(),
 		/** Titles to answer with in place of a song's own, by song id. */
 		songTitles: new Map(),
+		/** Fields to override on a song, by id; used for multi-artist credits. */
+		songArtistCredits: new Map(),
 		/** OpenSubsonic `replayGain` to answer with, by song id, as tags carry it. */
 		replayGains: new Map(),
 		/** The content type to answer a cover with in place of `image/png`, by cover id. */
@@ -289,6 +291,7 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 		blacklisted: state.blacklisted.has(`s${i}${side}`),
 		userRating: state.ratings.get(`s${i}${side}`),
 		...(state.songGenre ? { genre: state.songGenre } : {}),
+		...(state.songArtistCredits.get(`s${i}${side}`) ?? {}),
 		...(state.replayGains.has(`s${i}${side}`) ? { replayGain: state.replayGains.get(`s${i}${side}`) } : {}),
 		// For the library report: the second song of an album an MP3, or on a
 		// second copy of the album.

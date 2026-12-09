@@ -299,6 +299,9 @@ function toSong(item: JellyfinItem): Song {
 		album: item.Album ?? null,
 		artistId: artist?.Id ?? null,
 		artist: item.Artists?.join(', ') ?? artist?.Name ?? null,
+		artistCredits: item.ArtistItems?.length
+			? item.ArtistItems.map(({ Id, Name }) => ({ id: Id, name: Name }))
+			: item.Artists?.map((name) => ({ id: null, name })),
 		albumArtist: item.AlbumArtist ?? null,
 		duration: ticksToSeconds(item.RunTimeTicks),
 		track: item.IndexNumber ?? null,

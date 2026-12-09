@@ -1281,6 +1281,29 @@ describe('appears on', () => {
 	});
 });
 
+describe('multiple artist credits', () => {
+	test('an album track lists all credited artists except the album artist', async () => {
+		subsonic.state.songArtistCredits.set('s4a', {
+			artist: 'Artist 0005',
+			artistId: 'ar5',
+			artists: [
+				{ id: 'ar4', name: 'Artist 0004' },
+				{ id: 'ar5', name: 'Artist 0005' },
+				{ id: 'ar6', name: 'Artist 0006' }
+			]
+		});
+		try {
+			await asFreshAccount('multicredits', async (client) => {
+				const { html } = await client.page('/albums/al4');
+				assert.match(html, /href="\/artists\/ar5">Artist 0005<\/a>/);
+				assert.match(html, /href="\/artists\/ar6">Artist 0006<\/a>/);
+			});
+		} finally {
+			subsonic.state.songArtistCredits.delete('s4a');
+		}
+	});
+});
+
 describe('star ratings', () => {
 	test('a rating reaches the music server and shows on the next load of the album', async () => {
 		await asFreshAccount('rater', async (client) => {

@@ -293,6 +293,12 @@ function toSong(raw: Record<string, any>): Song {
 		album: raw.album ?? null,
 		artistId: raw.artistId ? String(raw.artistId) : null,
 		artist: raw.artist ?? null,
+		artistCredits: asArray(raw.artists as Record<string, any>[])
+			.map((entry) => ({
+				id: entry?.id ? String(entry.id) : null,
+				name: typeof entry?.name === 'string' ? entry.name.trim() : ''
+			}))
+			.filter((entry) => entry.name),
 		albumArtist: raw.albumArtist ?? null,
 		duration: numberOrNull(raw.duration) ?? 0,
 		track: numberOrNull(raw.track),

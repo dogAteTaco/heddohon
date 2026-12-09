@@ -53,6 +53,7 @@ export interface Song {
 	album: string | null;
 	artistId: string | null;
 	artist: string | null;
+	artistCredits?: { id: string | null; name: string }[];
 	albumArtist: string | null;
 	/** Seconds. */
 	duration: number;

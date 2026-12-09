@@ -91,7 +91,7 @@
 </script>
 
 <svelte:head>
-	<title>{albumTitle(album, page.data.settings.showAlbumVersion)} · Heddohon</title>
+	<title>{albumTitle(album, data.settings.showAlbumVersion)} · Heddohon</title>
 </svelte:head>
 
 <div class="page">
@@ -111,7 +111,7 @@
 		</div>
 
 		<div class="details" {@attach sweep}>
-			<HeroTitle text={albumTitle(album, page.data.settings.showAlbumVersion)} />
+			<HeroTitle text={albumTitle(album, data.settings.showAlbumVersion)} />
 
 			{#if album.artist}
 				<p class="artist">

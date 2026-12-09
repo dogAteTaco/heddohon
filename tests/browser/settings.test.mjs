@@ -13,6 +13,26 @@ import { subsonic, app, browser, context, select, pick, autosaved, optionsOf, sh
 
 setUpSuite();
 
+test('album version display is saved from Appearance', async () => {
+	const { page, problems } = await watchedPage();
+	try {
+		await context.request.patch(`${app.url}/api/settings`, { data: { showAlbumVersion: false }, headers: { origin: app.url } });
+		await page.goto(`${app.url}/settings`);
+		const toggle = page.getByRole('switch', { name: /Show album versions/ });
+		assert.equal(await toggle.getAttribute('aria-checked'), 'false');
+		await autosaved(page, () => toggle.click());
+		assert.equal((await (await context.request.get(`${app.url}/api/settings`)).json()).showAlbumVersion, true);
+		await page.reload();
+		assert.equal(await toggle.getAttribute('aria-checked'), 'true');
+		await autosaved(page, () => toggle.click());
+		assert.equal((await (await context.request.get(`${app.url}/api/settings`)).json()).showAlbumVersion, false);
+	} finally {
+		await context.request.patch(`${app.url}/api/settings`, { data: { showAlbumVersion: false }, headers: { origin: app.url } });
+		await page.close();
+	}
+	assert.deepEqual(problems, []);
+});
+
 describe('linking scrobblers from Settings', () => {
 	test('ListenBrainz by token, and Last.fm through last.fm and back', async () => {
 		const { page, problems } = await watchedPage();

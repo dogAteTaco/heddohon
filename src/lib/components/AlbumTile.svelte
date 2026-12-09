@@ -32,7 +32,7 @@
 >
 	<span class="thumb"><Cover coverArt={album.coverArt} size={96} alt="" radius="var(--r-sm)" /></span>
 	<span class="text">
-		<span class="title hh-truncate">{albumTitle(album, page.data.settings.showAlbumVersion)}</span>
+		<span class="title hh-truncate">{albumTitle(album, page.data.settings?.showAlbumVersion === true)}</span>
 		{#if album.artist}
 			<span class="artist hh-truncate hh-muted">{album.artist}</span>
 		{/if}

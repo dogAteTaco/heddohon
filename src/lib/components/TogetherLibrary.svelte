@@ -181,7 +181,7 @@
 		if (!result) return;
 		albumInfo = result.album;
 		albumSongs = result.songs;
-		trail = [...trail, { kind: 'album', album: { id: album.id, name: albumTitle(result.album, page.data.settings.showAlbumVersion) } }];
+		trail = [...trail, { kind: 'album', album: { id: album.id, name: albumTitle(result.album, page.data.settings?.showAlbumVersion === true) } }];
 	}
 
 	async function back() {
@@ -236,7 +236,7 @@
 				<span class="thumb" role="cell">
 					{#if coverUrl(album.coverArt)}<img src={coverUrl(album.coverArt) ?? ''} alt="" loading="lazy" decoding="async" />{:else}<Icon name="album" size={18} />{/if}
 				</span>
-				<span class="title hh-truncate" role="cell">{albumTitle(album, page.data.settings.showAlbumVersion)}</span>
+				<span class="title hh-truncate" role="cell">{albumTitle(album, page.data.settings?.showAlbumVersion === true)}</span>
 				<span class="hh-muted hh-truncate" role="cell">{album.artist ?? 'Unknown artist'}</span>
 				<span class="hh-muted hh-numeric year" role="cell">{album.year ?? ''}</span>
 			</button>

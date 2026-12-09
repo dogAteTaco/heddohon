@@ -56,7 +56,7 @@
 				{#each group.albums as album (album.id)}
 					<MediaCard
 						href="/albums/{album.id}"
-						title={albumTitle(album, page.data.settings.showAlbumVersion)}
+						title={albumTitle(album, page.data.settings?.showAlbumVersion === true)}
 						subtitle={album.artist}
 						coverArt={album.coverArt}
 						transitionId={album.id}

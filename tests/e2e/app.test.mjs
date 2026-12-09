@@ -6131,19 +6131,23 @@ describe('an artist\'s releases by kind', () => {
 	});
 
 	// Issue #366: the ALBUMVERSION tag, as OpenSubsonic's `version`.
-	test('an album\'s version is shown with its name, on its page and its card, and not twice', async () => {
+	test('album versions are optional on the album page and cards', async () => {
 		await asFreshAccount('version', async (client) => {
 			try {
 				subsonic.state.albumShapes.set('al12', { version: 'Deluxe Edition' });
 				subsonic.state.albumShapes.set('al13', { name: 'Album 13 (2011 Remaster)', version: '2011 Remaster' });
-				const page = (await client.page('/albums/al12')).html;
-				assert.match(page, /<title>Album 12 \(Deluxe Edition\) · Heddohon<\/title>/);
-				// The artist page's card.
+				assert.equal((await (await client.json('/api/settings', 'PATCH', {})).json()).showAlbumVersion, false);
+				assert.match((await client.page('/albums/al12')).html, /<title>Album 12 · Heddohon<\/title>/);
+				assert.doesNotMatch((await client.page('/artists/ar12')).html, /Album 12 \(Deluxe Edition\)/);
+				await client.json('/api/settings', 'PATCH', { showAlbumVersion: true });
+				assert.match((await client.page('/albums/al12')).html, /<title>Album 12 \(Deluxe Edition\) · Heddohon<\/title>/);
 				assert.match((await client.page('/artists/ar12')).html, /Album 12 \(Deluxe Edition\)/);
-				// A name that already carries it is shown as it is.
 				assert.match((await client.page('/albums/al13')).html, /<title>Album 13 \(2011 Remaster\) · Heddohon<\/title>/);
-				// An album without one is its name alone.
 				assert.match((await client.page('/albums/al14')).html, /<title>Album 14 · Heddohon<\/title>/);
+				assert.equal((await (await client.json('/api/settings', 'PATCH', { showAlbumVersion: 'false' })).json()).showAlbumVersion, true);
+				await client.json('/api/settings', 'PATCH', { showAlbumVersion: false });
+				assert.match((await client.page('/albums/al12')).html, /<title>Album 12 · Heddohon<\/title>/);
+				assert.match((await client.page('/albums/al13')).html, /<title>Album 13 \(2011 Remaster\) · Heddohon<\/title>/);
 			} finally {
 				subsonic.state.albumShapes.clear();
 			}

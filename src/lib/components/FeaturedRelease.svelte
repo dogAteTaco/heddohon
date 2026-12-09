@@ -48,11 +48,11 @@
 
 		<!-- The whole panel opens the album. The links and the button in the
 		     details sit above this and keep their own clicks. -->
-		<a class="open" href="/albums/{album.id}" data-sveltekit-preload-data="off" aria-label="Open {albumTitle(album, page.data.settings.showAlbumVersion)}"></a>
+		<a class="open" href="/albums/{album.id}" data-sveltekit-preload-data="off" aria-label="Open {albumTitle(album, page.data.settings?.showAlbumVersion === true)}"></a>
 
 		<div class="body">
 			<a href="/albums/{album.id}" data-sveltekit-preload-data="off" tabindex="-1">
-				<h2 class="hh-display title">{albumTitle(album, page.data.settings.showAlbumVersion)}</h2>
+				<h2 class="hh-display title">{albumTitle(album, page.data.settings?.showAlbumVersion === true)}</h2>
 			</a>
 
 			{#if album.artist}

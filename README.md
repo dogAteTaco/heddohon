@@ -61,6 +61,7 @@ Settings (`cd settings/security`), and `eq` sets the equaliser (`eq bass`).
 - Scrobbling to Last.fm and ListenBrainz.
 - Two-step sign-in with an authenticator app or passkeys, and single sign-on through an OpenID Connect provider (Authelia, Authentik, Keycloak, Pocket ID).
 - Desktop apps for Linux and Windows, and an experimental Android app (Android 14 and later).
+- Optional album version labels under Settings, Look; off by default.
 - AI assistants that speak MCP, such as Claude Code.
 
 ## Quick start

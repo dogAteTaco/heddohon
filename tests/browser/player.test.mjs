@@ -13,6 +13,37 @@ import { subsonic, app, browser, context, pick, shown, setSlider, sliderValue, w
 
 setUpSuite();
 
+test('desktop Discord name template can be saved and reports invalid values', async () => {
+	const page = await context.newPage();
+	try {
+		await page.addInitScript(() => {
+			let template = sessionStorage.getItem('discordNameTemplate') ?? '{app}';
+			window.heddohonDiscord = {
+				state: async () => ({ on: true, nameTemplate: template }),
+				set: async (on) => ({ on, nameTemplate: template }),
+				setNameTemplate: async (value) => {
+					if (value === '{unknown}') return { error: 'Use only the listed variables.' };
+					template = value;
+					sessionStorage.setItem('discordNameTemplate', template);
+					return { on: true, nameTemplate: template, error: null };
+				}
+			};
+		});
+		await page.goto(`${app.url}/settings?tab=playback`);
+		const input = page.getByLabel('Discord activity name');
+		await input.fill('{unknown}');
+		await page.getByRole('button', { name: 'Save Discord name' }).click();
+		await page.getByRole('alert').filter({ hasText: 'Use only the listed variables.' }).waitFor();
+		await input.fill('{artist} - {track}');
+		await page.getByRole('button', { name: 'Save Discord name' }).click();
+		await page.getByRole('status').filter({ hasText: 'Discord name saved.' }).waitFor();
+		await page.goto(`${app.url}/settings?tab=playback`);
+		assert.equal(await input.inputValue(), '{artist} - {track}');
+	} finally {
+		await page.close();
+	}
+});
+
 describe('the policy', () => {
 	/*
 	 * A CSP violation is reported on the console and nowhere else: the page

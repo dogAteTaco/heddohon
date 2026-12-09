@@ -15,7 +15,7 @@
  */
 import type { Album } from './types';
 
-export type ReleaseKind = 'album' | 'ep' | 'single' | 'live' | 'compilation';
+export type ReleaseKind = 'album' | 'ep' | 'single' | 'live' | 'compilation' | 'demo' | 'unofficial';
 
 /**
  * The optional version is shown in brackets when requested, unless the name
@@ -34,6 +34,8 @@ export const RELEASE_GROUPS: ReadonlyArray<{ kind: ReleaseKind; title: string }>
 	{ kind: 'ep', title: 'EPs' },
 	{ kind: 'single', title: 'Singles' },
 	{ kind: 'live', title: 'Live' },
+	{ kind: 'demo', title: 'Demos' },
+	{ kind: 'unofficial', title: 'Unofficial' },
 	{ kind: 'compilation', title: 'Compilations' }
 ];
 

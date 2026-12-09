@@ -1013,13 +1013,23 @@ describe('favourites', () => {
 describe('blacklists', () => {
 	test('the blacklist page uses the server listing operation instead of walking the library', async () => {
 		subsonic.calls.reset();
-		await asFreshAccount('blacklisted-listing', async (client) => {
-			const page = await client.page('/blacklisted?tab=songs');
-			assert.equal(page.response.status, 200, explain('the blacklisted page did not load'));
-			assert.equal(subsonic.calls.get('getBlacklisted'), 1);
-			assert.equal(subsonic.calls.get('getAlbumList2'), 0);
-			assert.equal(subsonic.calls.get('search3'), 0);
-		});
+		for (const id of ['s5a', 'al6', 'ar7']) subsonic.state.blacklisted.add(id);
+		try {
+			await asFreshAccount('blacklisted-listing', async (client) => {
+				const songs = await client.page('/blacklisted?tab=songs');
+				assert.equal(songs.response.status, 200, explain('the blacklisted page did not load'));
+				assert.match(songs.html, /Song 5a/);
+				const albums = await client.page('/blacklisted?tab=albums');
+				assert.match(albums.html, /Album 6/);
+				const artists = await client.page('/blacklisted?tab=artists');
+				assert.match(artists.html, /Artist 0007/);
+				assert.equal(subsonic.calls.get('getBlacklisted'), 1);
+				assert.equal(subsonic.calls.get('getAlbumList2'), 0);
+				assert.equal(subsonic.calls.get('search3'), 0);
+			});
+		} finally {
+			subsonic.state.blacklisted.clear();
+		}
 	});
 });
 

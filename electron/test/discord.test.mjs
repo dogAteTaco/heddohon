@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
 const require = createRequire(import.meta.url);
-const { Presence, socketPaths, stateOf, activityOf, coverArtArchive, encode, ICON, HANDSHAKE, FRAME } = require('../discord.js');
+const { Presence, socketPaths, stateOf, activityOf, validNameTemplate, coverArtArchive, encode, ICON, HANDSHAKE, FRAME } = require('../discord.js');
 
 /** Splits what was written to the socket into frames. */
 function frames(buffer) {
@@ -86,6 +86,27 @@ describe('what the page says plays', () => {
 		assert.equal(activityOf(stateOf({ ...PLAYING, playing: false }), cover, now), null);
 		assert.equal(activityOf(null, cover, now), null);
 		assert.equal(activityOf(stateOf({ ...PLAYING, duration: null }), cover, now).timestamps, undefined);
+	});
+
+	test('formats the activity name without changing the song details', () => {
+		const state = stateOf(PLAYING);
+		const activity = activityOf(state, null, 1_000_000, '{artist} - {track} ({album}) via {app}');
+		assert.equal(activity.name, 'Artist 4 - Song 4a (Album 4) via Heddohon');
+		assert.equal(activity.details, 'Song 4a');
+		assert.equal(activity.state, 'Artist 4');
+		assert.equal(activityOf(state, null, 1_000_000, '{track}').name, 'Song 4a');
+		assert.equal(activityOf(state, null, 1_000_000, '{artist}').name, 'Artist 4');
+		assert.equal(activityOf(state, null, 1_000_000, '{app}').name, undefined);
+		assert.equal(activityOf(stateOf({ ...PLAYING, artist: null }), null, 1_000_000, '{artist}').name, 'Heddohon');
+		assert.equal(activityOf(stateOf({ ...PLAYING, artist: 'A' }), null, 1_000_000, '{artist} - {track}').name, 'A - Song 4a');
+		assert.equal(activityOf(stateOf({ ...PLAYING, title: 'x'.repeat(128) }), null, 1_000_000, '{track} - {artist}').name.length, 128);
+	});
+
+	test('accepts only bounded name templates with known variables', () => {
+		assert.equal(validNameTemplate('{artist} - {track}'), true);
+		for (const invalid of ['', ' ', '{unknown}', '{track', '{track}\n', 'x'.repeat(129), null]) {
+			assert.equal(validNameTemplate(invalid), false);
+		}
 	});
 
 	test('is looked for where Discord listens on each system', () => {

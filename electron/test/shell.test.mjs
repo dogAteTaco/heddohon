@@ -448,8 +448,24 @@ describe('the Discord activity', { skip: (standIn && 'the stand-in server plays 
 			assert.equal(shown.assets.large_image, ICON, 'album 1 has no MusicBrainz release');
 			assert.ok(shown.timestamps.end > shown.timestamps.start);
 
+			const changed = await page.evaluate(() => window.heddohonDiscord.setNameTemplate('{artist} - {track}'));
+			assert.equal(changed.error, null);
+			await until(() => discord.activities.at(-1)?.name === 'Artist 1 - Song 1a', 'the changed activity name');
+			assert.equal(JSON.parse(readFileSync(join(data, 'config.json'), 'utf8')).discordNameTemplate, '{artist} - {track}');
+			const invalid = await page.evaluate(() => window.heddohonDiscord.setNameTemplate('{unknown}'));
+			assert.ok(invalid.error);
+			assert.equal(JSON.parse(readFileSync(join(data, 'config.json'), 'utf8')).discordNameTemplate, '{artist} - {track}');
+
 			await page.evaluate(() => [...document.querySelectorAll('audio')].forEach((a) => a.pause()));
 			await until(() => discord.activities.at(-1) === null, 'the activity to clear');
+
+			await page.goto(`${up.url}/settings?tab=playback`);
+			assert.equal(await page.getByLabel('Discord activity name').inputValue(), '{artist} - {track}');
+			await page.getByLabel('Discord activity name').fill('{track}');
+			await page.getByRole('button', { name: 'Save Discord name' }).click();
+			await page.getByRole('status').filter({ hasText: 'Discord name saved.' }).waitFor();
+			await page.reload();
+			assert.equal(await page.getByLabel('Discord activity name').inputValue(), '{track}');
 
 		} finally {
 			await app.close();

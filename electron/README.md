@@ -100,6 +100,13 @@ time left. It is off until switched on, and kept per computer by the app. Discor
 it over Discord's local socket, which a browser tab cannot reach. Paused,
 nothing is shown. An account with "Report playback" off sends nothing.
 
+**Discord activity name** in the same section changes the name sent to
+Discord. Use `{track}`, `{artist}`, `{album}` and `{app}` in any combination,
+for example `{artist} - {track}`. The default, `{app}`, keeps the registered
+Heddohon name. Missing metadata is empty; if the result is empty, Heddohon is
+used. The setting is kept on this computer, and the track and artist remain
+in the activity details. Discord controls how activity names are displayed.
+
 The cover is the first of these that works:
 
 1. **Your server's own cover**, where its administrator turned on "Discord

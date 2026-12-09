@@ -1072,9 +1072,18 @@ export const subsonicBackend: MediaBackend = {
 			throw new UpstreamError('Music server did not return its blacklisted items', 502, 'protocol');
 		}
 		return {
-			albums: asArray(blacklisted.album as Record<string, any>[]).map(toAlbum),
-			artists: asArray(blacklisted.artist as Record<string, any>[]).map(toArtist),
-			songs: asArray(blacklisted.song as Record<string, any>[]).map(toSong)
+			albums: asArray(blacklisted.album as Record<string, any>[]).map((item) => ({
+				...toAlbum(item),
+				blacklisted: true
+			})),
+			artists: asArray(blacklisted.artist as Record<string, any>[]).map((item) => ({
+				...toArtist(item),
+				blacklisted: true
+			})),
+			songs: asArray(blacklisted.song as Record<string, any>[]).map((item) => ({
+				...toSong(item),
+				blacklisted: true
+			}))
 		};
 	},
 

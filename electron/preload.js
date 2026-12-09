@@ -36,6 +36,7 @@ if (location.protocol === 'https:' || location.protocol === 'http:') {
 	});
 	contextBridge.exposeInMainWorld('heddohonDiscord', {
 		state: () => ipcRenderer.invoke('discord:state'),
-		set: (on) => ipcRenderer.invoke('discord:set', on === true)
+		set: (on) => ipcRenderer.invoke('discord:set', on === true),
+		setNameTemplate: (template) => ipcRenderer.invoke('discord:set-name-template', template)
 	});
 }

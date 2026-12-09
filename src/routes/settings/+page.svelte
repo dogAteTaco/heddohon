@@ -202,18 +202,46 @@
 	 * kept per computer, and only the app's window has `heddohonDiscord`
 	 * (`electron/preload.js`). Null in a browser, and in an app without it.
 	 */
-	type DesktopDiscord = { state: () => Promise<{ on: boolean } | null>; set: (on: boolean) => Promise<{ on: boolean } | null> };
+	type DiscordState = { on: boolean; nameTemplate?: string };
+	type DesktopDiscord = {
+		state: () => Promise<DiscordState | null>;
+		set: (on: boolean) => Promise<DiscordState | null>;
+		setNameTemplate?: (template: string) => Promise<(DiscordState & { error: null }) | { error: string }>;
+	};
 	let discordOn = $state<boolean | null>(null);
+	let discordNameTemplate = $state<string | null>(null);
+	let discordNameError = $state('');
+	let discordNameSaved = $state(false);
+	let discordNameSaving = $state(false);
 	const desktopDiscord = () => (globalThis as { heddohonDiscord?: DesktopDiscord }).heddohonDiscord;
 	$effect(() => {
 		void desktopDiscord()
 			?.state()
-			.then((state) => (discordOn = state ? state.on : null))
+			.then((state) => {
+				discordOn = state ? state.on : null;
+				discordNameTemplate = desktopDiscord()?.setNameTemplate && state?.nameTemplate ? state.nameTemplate : null;
+			})
 			.catch(() => undefined);
 	});
 	async function setDiscord(on: boolean) {
 		const state = await desktopDiscord()?.set(on).catch(() => null);
 		discordOn = state ? state.on : discordOn;
+	}
+	async function saveDiscordName() {
+		const setNameTemplate = desktopDiscord()?.setNameTemplate;
+		if (!setNameTemplate || discordNameTemplate === null) return;
+		discordNameSaving = true;
+		discordNameError = '';
+		discordNameSaved = false;
+		try {
+			const result = await setNameTemplate(discordNameTemplate);
+			if (result.error) discordNameError = result.error;
+			else discordNameSaved = true;
+		} catch {
+			discordNameError = 'Could not save Discord settings on this computer.';
+		} finally {
+			discordNameSaving = false;
+		}
 	}
 
 	let saving = $state(false);
@@ -1083,6 +1111,21 @@
 						<span class="label">Show what plays on Discord</span>
 						<Switch checked={discordOn} onchange={(on) => void setDiscord(on)} />
 					</label>
+					{#if discordNameTemplate !== null}
+						<label class="row">
+							<span class="label">
+								Discord activity name
+								<span class="hint hh-muted">Use {'{track}'}, {'{artist}'}, {'{album}'} and {'{app}'}. For example: {'{artist} - {track}'}</span>
+							</span>
+							<input class="hh-input control" maxlength="128" bind:value={discordNameTemplate} oninput={() => { discordNameSaved = false; discordNameError = ''; }} />
+						</label>
+						<div class="row switch">
+							<span class="hint hh-muted">Kept on this computer. The default is {'{app}'}.</span>
+							<button class="hh-button" type="button" disabled={discordNameSaving} onclick={() => void saveDiscordName()}>Save Discord name</button>
+						</div>
+						{#if discordNameError}<p class="hh-muted note-inline" role="alert">{discordNameError}</p>{/if}
+						{#if discordNameSaved}<p class="hh-muted note-inline" role="status">Discord name saved.</p>{/if}
+					{/if}
 				{/if}
 
 				{#if processing.enabled}

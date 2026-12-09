@@ -32,7 +32,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { fileURLToPath } = require('node:url');
 const { originOf, compareVersions, parseHeaders, formatHeaders, classify } = require('./lib');
-const { Presence, stateOf, activityOf, coverArtArchive } = require('./discord');
+const { Presence, stateOf, activityOf, validNameTemplate, DEFAULT_NAME_TEMPLATE, coverArtArchive } = require('./discord');
 const { describeOutput } = require('./output');
 
 const REPOSITORY = 'zorcerer/heddohon';
@@ -122,8 +122,10 @@ function saveConfig() {
 		fs.writeFileSync(beside, JSON.stringify(config, null, '\t'), { mode: 0o600 });
 		fs.chmodSync(beside, 0o600);
 		fs.renameSync(beside, configPath());
+		return true;
 	} catch {
 		// A profile that cannot be written: the address is asked for again next time.
+		return false;
 	}
 }
 
@@ -562,6 +564,8 @@ ipcMain.handle('setup:connect', async (event, raw, headerText) => {
  *  3. The app's icon.
  */
 let presence = null;
+let currentPresence = null;
+let presenceRevision = 0;
 /** Covers by album and cover id, each with when it was found. Up to 500, each for 12 hours, half a server link's life. */
 const covers = new Map();
 const MAX_COVERS = 500;
@@ -617,13 +621,35 @@ const fromSavedServer = (event) => event.senderFrame === event.sender.mainFrame 
  * turned on. The server's Settings shows it (This browser) and changes it
  * through these; nothing answers a page that is not the saved server's.
  */
-ipcMain.handle('discord:state', (event) => (DISCORD_APPLICATION_ID && fromSavedServer(event) ? { on: Boolean(config.discord) } : null));
+const discordState = () => ({
+	on: Boolean(config.discord),
+	nameTemplate: validNameTemplate(config.discordNameTemplate) ? config.discordNameTemplate : DEFAULT_NAME_TEMPLATE
+});
+ipcMain.handle('discord:state', (event) => (DISCORD_APPLICATION_ID && fromSavedServer(event) ? discordState() : null));
 ipcMain.handle('discord:set', (event, on) => {
 	if (!DISCORD_APPLICATION_ID || !fromSavedServer(event)) return null;
 	config.discord = on === true;
 	saveConfig();
-	if (!config.discord) void presence?.stop();
-	return { on: config.discord };
+	if (!config.discord) {
+		presenceRevision++;
+		currentPresence = null;
+		void presence?.stop();
+	}
+	return discordState();
+});
+ipcMain.handle('discord:set-name-template', (event, template) => {
+	if (!DISCORD_APPLICATION_ID || !fromSavedServer(event)) return { error: 'Discord settings are unavailable.' };
+	if (!validNameTemplate(template)) return { error: 'Use 1–128 characters and only the listed variables.' };
+	const previous = config.discordNameTemplate;
+	config.discordNameTemplate = template;
+	if (!saveConfig()) {
+		config.discordNameTemplate = previous;
+		return { error: 'Could not save Discord settings on this computer.' };
+	}
+	if (config.discord && currentPresence?.cover !== undefined) {
+		presence?.set(activityOf(currentPresence.state, currentPresence.cover, Date.now(), template));
+	}
+	return { ...discordState(), error: null };
 });
 
 /*
@@ -640,10 +666,16 @@ ipcMain.handle('output:describe', (event, label) => {
 ipcMain.on('presence', (event, raw) => {
 	if (!DISCORD_APPLICATION_ID || !config.discord || !fromSavedServer(event)) return;
 	const state = stateOf(raw);
+	const revision = ++presenceRevision;
 	presence ??= new Presence(DISCORD_APPLICATION_ID);
-	if (!state?.playing) return presence.set(null);
+	currentPresence = state?.playing ? { state, cover: undefined } : null;
+	if (!currentPresence) return presence.set(null);
 	const contents = event.sender;
-	void coverFor(contents, state).then((cover) => presence?.set(activityOf(state, cover)));
+	void coverFor(contents, state).then((cover) => {
+		if (revision !== presenceRevision || !config.discord || !currentPresence) return;
+		currentPresence.cover = cover;
+		presence?.set(activityOf(state, cover, Date.now(), discordState().nameTemplate));
+	});
 });
 
 /*

@@ -24,6 +24,19 @@ const ICON = 'https://heddohon.app/assets/apple-touch-icon.png';
 
 /** Discord's own limit on each line of an activity. */
 const MAX_TEXT = 128;
+const DEFAULT_NAME_TEMPLATE = '{app}';
+
+function validNameTemplate(value) {
+	return typeof value === 'string' && value.trim().length > 0 && value.length <= MAX_TEXT &&
+		!/[{}]/.test(value.replace(/\{(?:track|artist|album|app)\}/g, '')) && !/[\r\n]/.test(value);
+}
+
+function nameOf(state, template) {
+	const unpad = (text) => text?.length === 2 && text.endsWith('⠀') ? text.slice(0, -1) : text ?? '';
+	const values = { track: unpad(state.title), artist: unpad(state.artist), album: unpad(state.album), app: 'Heddohon' };
+	const name = template.replace(/\{(track|artist|album|app)\}/g, (_, key) => values[key]).trim();
+	return line(name) || 'Heddohon';
+}
 
 /**
  * Between two activities sent: a seek or a run of skips is sent as the last of
@@ -82,13 +95,14 @@ const coverArtArchive = (release) => `https://coverartarchive.org/release/${rele
  * cover with the album as its caption, and the start and end of the song, from
  * which Discord draws the bar. Null clears it: nothing playing, or paused.
  */
-function activityOf(state, cover, now = Date.now()) {
+function activityOf(state, cover, now = Date.now(), template = DEFAULT_NAME_TEMPLATE) {
 	if (!state || !state.playing) return null;
 	const activity = {
 		type: 2,
 		details: state.title,
 		assets: { large_image: cover || ICON }
 	};
+	if (validNameTemplate(template) && template !== DEFAULT_NAME_TEMPLATE) activity.name = nameOf(state, template);
 	if (state.artist) activity.state = state.artist;
 	if (state.album) activity.assets.large_text = state.album;
 	if (state.duration) {
@@ -236,4 +250,4 @@ class Presence {
 	}
 }
 
-module.exports = { Presence, socketPaths, stateOf, activityOf, coverArtArchive, encode, ICON, HANDSHAKE, FRAME, CLOSE };
+module.exports = { Presence, socketPaths, stateOf, activityOf, validNameTemplate, DEFAULT_NAME_TEMPLATE, coverArtArchive, encode, ICON, HANDSHAKE, FRAME, CLOSE };

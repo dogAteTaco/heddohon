@@ -36,7 +36,7 @@ export const RELEASE_GROUPS: ReadonlyArray<{ kind: ReleaseKind; title: string }>
 	{ kind: 'live', title: 'Live' },
 	{ kind: 'demo', title: 'Demos' },
 	{ kind: 'unofficial', title: 'Unofficial' },
-	{ kind: 'club', title: 'Member\'s Club' },
+	{ kind: 'club', title: 'Members Club' },
 	{ kind: 'compilation', title: 'Compilations' }
 ];
 

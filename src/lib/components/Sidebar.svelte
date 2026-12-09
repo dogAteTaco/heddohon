@@ -25,12 +25,14 @@
 		party
 			? [
 					{ href: '/', label: 'Home', icon: 'home' as const, exact: true },
+					{ href: '/search', label: 'Search', icon: 'search' as const, exact: false },
 					{ href: '/albums', label: 'Albums', icon: 'album' as const, exact: false },
 					{ href: '/artists', label: 'Artists', icon: 'artist' as const, exact: false },
 					{ href: '/genres', label: 'Genres', icon: 'genre' as const, exact: false }
 				]
 			: [
 					{ href: '/', label: 'Home', icon: 'home' as const, exact: true },
+					{ href: '/search', label: 'Search', icon: 'search' as const, exact: false },
 					{ href: '/albums', label: 'Albums', icon: 'album' as const, exact: false },
 					{ href: '/artists', label: 'Artists', icon: 'artist' as const, exact: false },
 					{ href: '/genres', label: 'Genres', icon: 'genre' as const, exact: false },

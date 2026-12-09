@@ -2,7 +2,9 @@ import { json, error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { sessionByHandle } from '#lib/server/auth.ts';
 import { backendFor, UpstreamError } from '#lib/server/backends/index.ts';
-import type { Song } from '#lib/types.ts';
+import { mapLimited } from '#lib/server/backends/http.ts';
+import type { BlacklistOverride, Song } from '#lib/types.ts';
+import { blacklistedArtistIds, excludingBlacklistedSongs } from '#lib/server/blacklist.ts';
 import { admit, enqueue, enqueueMany, togetherEnabled, type AddRefusal } from '#lib/server/together.ts';
 
 const MAX_BATCH_TRACKS = 50;
@@ -27,8 +29,14 @@ export const POST: RequestHandler = async (event) => {
 	if (!togetherEnabled()) error(404, 'Not found');
 	const session = event.locals.session;
 	if (!session) error(401, 'Not signed in');
-	const body = (await event.request.json().catch(() => null)) as { songId?: unknown; songIds?: unknown } | null;
+	const body = (await event.request.json().catch(() => null)) as {
+		songId?: unknown;
+		songIds?: unknown;
+		overrideKind?: unknown;
+		targetId?: unknown;
+	} | null;
 	const batch = body?.songIds !== undefined;
+	const targetId = typeof body?.targetId === 'string' && body.targetId.length > 0 ? body.targetId : undefined;
 	const requestedIds = batch ? body?.songIds : [body?.songId];
 	if (!Array.isArray(requestedIds) || requestedIds.length === 0 || requestedIds.length > MAX_BATCH_TRACKS) {
 		error(400, `Provide between 1 and ${MAX_BATCH_TRACKS} song ids.`);
@@ -43,11 +51,73 @@ export const POST: RequestHandler = async (event) => {
 
 	const host = await sessionByHandle(party.accountId, party.session);
 	if (!host) error(404, 'This listening session has ended.');
+	const backend = backendFor(host.account.backend);
+	const context = { backend, credential: host.credential, accountId: host.account.id };
 	let songs: Song[];
 	try {
-		const found = await backendFor(host.account.backend).getSongs(host.credential, songIds);
+		const [found, blacklistedArtists] = await Promise.all([
+			backend.getSongs(host.credential, songIds),
+			blacklistedArtistIds(context)
+		]);
 		const byId = new Map(found.map((song) => [song.id, song]));
 		songs = songIds.map((id) => byId.get(id)).filter((song): song is Song => song !== undefined);
+		let albums = new Map<string, Awaited<ReturnType<typeof backend.getAlbum>>>();
+		if (backend.setBlacklisted) {
+			const albumIds = [...new Set(songs.map((song) => song.albumId).filter((id): id is string => id !== null))];
+			const details = await mapLimited(
+				albumIds,
+				(id) => backend.getAlbum(host.credential, id),
+				undefined,
+				event.request.signal
+			);
+			albums = new Map(details.map((album) => [album.id, album]));
+			const blacklistedAlbumIds = new Set(details.filter((album) => album.blacklisted).map((album) => album.id));
+			songs = songs.map((song) => ({
+				...song,
+				blockedByAlbumBlacklist: song.albumId !== null && blacklistedAlbumIds.has(song.albumId),
+				blockedByArtistBlacklist: song.artistId !== null && blacklistedArtists.has(song.artistId),
+				blockedByParentBlacklist:
+					(song.albumId !== null && blacklistedAlbumIds.has(song.albumId)) ||
+					(song.artistId !== null && blacklistedArtists.has(song.artistId))
+			}));
+		}
+		let override: BlacklistOverride | undefined;
+		if (body?.overrideKind === 'track') {
+			override = 'track';
+		} else if (
+			batch &&
+			body?.overrideKind === 'album' &&
+			targetId !== undefined &&
+			songs.every((song) => song.albumId === targetId)
+		) {
+			const album = albums.get(targetId);
+			if (album && songs.every((song) => album.songs.some((albumSong) => albumSong.id === song.id))) {
+				override = 'album';
+				songs = songs.map((song) => ({
+					...song,
+					blockedByAlbumBlacklist: album.blacklisted === true,
+					blockedByParentBlacklist: album.blacklisted === true
+				}));
+			}
+		} else if (
+			batch &&
+			body?.overrideKind === 'artist' &&
+			targetId !== undefined &&
+			songs.every((song) => song.artistId === targetId)
+		) {
+			override = 'artist';
+			songs = songs.map((song) => ({
+				...song,
+				blockedByParentArtistBlacklist: blacklistedArtists.has(targetId),
+				blockedByParentBlacklist:
+					song.blockedByParentBlacklist === true || blacklistedArtists.has(targetId)
+			}));
+		}
+		if (
+			excludingBlacklistedSongs(songs, blacklistedArtists, override, targetId).length !== songs.length
+		) {
+			error(409, 'Blacklisted tracks require an explicit override to add to the party queue');
+		}
 	} catch (err) {
 		if (err instanceof UpstreamError && err.kind !== 'not_found') error(502, 'The music server did not answer.');
 		if (!(err instanceof UpstreamError)) throw err;

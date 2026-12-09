@@ -1,13 +1,16 @@
 import { player } from './player.svelte';
-import type { MixSeed, Song } from '#lib/types.ts';
+import type { BlacklistOverride, MixSeed, Song } from '#lib/types.ts';
 
 type Source = 'album' | 'playlist' | 'artist' | 'genre' | 'folder' | 'starred' | 'random' | 'daily';
 
-async function requestTracks(body: Record<string, unknown>): Promise<{ songs: Song[]; more: boolean }> {
+async function requestTracks(
+	body: Record<string, unknown>,
+	override?: BlacklistOverride
+): Promise<{ songs: Song[]; more: boolean }> {
 	const response = await fetch('/api/tracks', {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
-		body: JSON.stringify(body)
+		body: JSON.stringify({ ...body, ...(override ? { overrideKind: override } : {}) })
 	});
 	if (!response.ok) return { songs: [], more: false };
 	const payload = await response.json().catch(() => null);
@@ -18,8 +21,13 @@ async function requestTracks(body: Record<string, unknown>): Promise<{ songs: So
 }
 
 /** Fetches the tracks behind a container so a card's play button works in place. */
-export async function fetchTracks(source: Source, id?: string, limit?: number): Promise<Song[]> {
-	return (await requestTracks({ source, id, limit })).songs;
+export async function fetchTracks(
+	source: Source,
+	id?: string,
+	limit?: number,
+	override?: BlacklistOverride
+): Promise<Song[]> {
+	return (await requestTracks({ source, id, limit }, override)).songs;
 }
 
 export async function playContainer(source: Source, id?: string, startAt = 0) {
@@ -54,8 +62,9 @@ async function fetchTracksPart(id: string): Promise<Song[]> {
 }
 
 export async function queueContainer(source: Source, id?: string) {
-	const songs = await fetchTracks(source, id);
-	if (songs.length > 0) player.addToQueue(songs);
+	const override: BlacklistOverride | undefined = source === 'album' || source === 'artist' ? source : undefined;
+	const songs = await fetchTracks(source, id, undefined, override);
+	if (songs.length > 0) player.addToQueue(songs, true, override);
 }
 
 /**

@@ -17,7 +17,7 @@
 		if (!page.data.party || page.data.party.access !== 'add') return page.data.party ? [] : selectionActions();
 		const songs = selection.songs().filter((song) => !song.live);
 		return songs.length > 0
-			? [{ label: 'Add selection to party queue', icon: 'queue' as const, run: () => together.addMany(songs) }]
+			? [{ label: 'Add selection to party queue', icon: 'queue' as const, run: () => together.addMany(songs, 'track') }]
 			: [];
 	});
 	/** On a phone, the open player covers the page's list, and the bar with it, but not the queue's. */

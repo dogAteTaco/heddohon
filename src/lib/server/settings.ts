@@ -157,6 +157,8 @@ export interface UserSettings {
 	showQualityBadge: boolean;
 	/** Grid density on library pages. */
 	gridSize: 'compact' | 'comfortable' | 'roomy';
+	/** Hide blacklisted tracks, albums and artists from catalog and search results. */
+	hideBlacklisted: boolean;
 	/**
 	 * Interface scale, as a percentage, applied as the root font-size. The
 	 * first implementation used `zoom` and pushed the player off the edge of an
@@ -249,6 +251,7 @@ const DEFAULT_SETTINGS: UserSettings = {
 	backdrop: 'drift',
 	showQualityBadge: true,
 	gridSize: 'comfortable',
+	hideBlacklisted: false,
 	uiScale: '100',
 	font: 'manrope',
 	preloadNext: true,
@@ -362,6 +365,7 @@ function sanitizeSettings(input: unknown, base: UserSettings = defaultSettings()
 		listeningOtherApps: flag('listeningOtherApps'),
 		showQualityBadge: flag('showQualityBadge'),
 		gridSize: pick('gridSize', ['compact', 'comfortable', 'roomy'] as const, base.gridSize),
+		hideBlacklisted: flag('hideBlacklisted'),
 		// Allowlisted like the theme: interpolated into the served HTML.
 		uiScale: pick('uiScale', ['100', '110', '125', '150', '175'] as const, base.uiScale),
 		font: pick('font', ['manrope', 'inter', 'geist', 'plex', 'atkinson', 'system'] as const, base.font),

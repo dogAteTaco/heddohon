@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { library } from '#lib/server/library.ts';
+import { excludingBlacklistedSearchResults } from '#lib/server/blacklist.ts';
 
 const LIMIT = 24;
 /** Past any title; the music server is not sent more. */
@@ -14,7 +15,12 @@ const MAX_QUERY = 200;
 export const GET: RequestHandler = async (event) => {
 	const query = (event.url.searchParams.get('q') ?? '').trim().slice(0, MAX_QUERY);
 	if (query.length < 2) return json({ songs: [], albums: [], artists: [] });
-	const results = await library(event, ({ backend, credential }) => backend.search(credential, query, LIMIT));
+	const results = await library(event, async (ctx) => {
+		const found = await ctx.backend.search(ctx.credential, query, LIMIT);
+		return event.locals.settings?.hideBlacklisted === true && ctx.backend.setBlacklisted
+			? excludingBlacklistedSearchResults(ctx, found)
+			: found;
+	});
 	// The albums and artists too, for Terminal's command line (`commands.ts`).
 	return json({ songs: results.songs, albums: results.albums, artists: results.artists });
 };

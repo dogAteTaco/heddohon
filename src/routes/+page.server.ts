@@ -9,7 +9,11 @@ import { unseenFeatures } from '#lib/server/features.ts';
 import { analysisStopped } from '#lib/server/analysis/job.ts';
 import { ensureHandle, getProfile } from '#lib/server/listening.ts';
 import { profilesOn } from '#lib/server/profilepage.ts';
-import { randomSongs } from '#lib/server/blacklist.ts';
+import {
+	blacklistedArtistIds,
+	excludingBlacklistedAlbums,
+	randomSongs
+} from '#lib/server/blacklist.ts';
 
 /** Favourite songs shown on the home page. */
 const FAVOURITES_SHOWN = 8;
@@ -95,12 +99,16 @@ export const load: PageServerLoad = async ({ locals }) => {
 		return [];
 	});
 
-	const shelves = await librarySettled({
-		recentlyAdded: backend.getAlbums(credential, { sort: 'recentlyAdded', limit: 12, offset: 0 }),
-		mostPlayed: backend.getAlbums(credential, { sort: 'mostPlayed', limit: 12, offset: 0 }),
-		recentlyPlayed: backend.getAlbums(credential, { sort: 'recentlyPlayed', limit: RESUME_SHOWN, offset: 0 }),
-		discover: randomSongs(ctx, 12)
-	});
+	const hideBlacklisted = locals.settings?.hideBlacklisted === true && backend.setBlacklisted !== undefined;
+	const [shelves, blacklistedArtists] = await Promise.all([
+		librarySettled({
+			recentlyAdded: backend.getAlbums(credential, { sort: 'recentlyAdded', limit: 12, offset: 0 }),
+			mostPlayed: backend.getAlbums(credential, { sort: 'mostPlayed', limit: 12, offset: 0 }),
+			recentlyPlayed: backend.getAlbums(credential, { sort: 'recentlyPlayed', limit: RESUME_SHOWN, offset: 0 }),
+			discover: randomSongs(ctx, 12)
+		}),
+		hideBlacklisted ? blacklistedArtistIds(ctx) : Promise.resolve(new Set<string>())
+	]);
 
 	// The account's own profile, for the picture in the masthead that leads to
 	// its page; read from the database, with no call to the music server.
@@ -111,9 +119,15 @@ export const load: PageServerLoad = async ({ locals }) => {
 
 	return {
 		me: profile && { handle: profile.handle, name: profile.name ?? locals.session!.account.username, avatar: profile.avatarAt },
-		recentlyAdded: shelves.recentlyAdded ?? [],
-		mostPlayed: shelves.mostPlayed ?? [],
-		recentlyPlayed: shelves.recentlyPlayed ?? [],
+		recentlyAdded: hideBlacklisted
+			? excludingBlacklistedAlbums(shelves.recentlyAdded ?? [], blacklistedArtists)
+			: (shelves.recentlyAdded ?? []),
+		mostPlayed: hideBlacklisted
+			? excludingBlacklistedAlbums(shelves.mostPlayed ?? [], blacklistedArtists)
+			: (shelves.mostPlayed ?? []),
+		recentlyPlayed: hideBlacklisted
+			? excludingBlacklistedAlbums(shelves.recentlyPlayed ?? [], blacklistedArtists)
+			: (shelves.recentlyPlayed ?? []),
 		favouriteSongs,
 		mixes,
 		newReleases: releases,

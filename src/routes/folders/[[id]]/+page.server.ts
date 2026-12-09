@@ -4,6 +4,7 @@ import { config } from '#lib/server/config.ts';
 import { library } from '#lib/server/library.ts';
 import { folderDetail } from '#lib/server/details.ts';
 import { paginate, readPageNumber } from '#lib/server/paging.ts';
+import { blacklistedArtistIds, excludingBlacklistedSongs } from '#lib/server/blacklist.ts';
 import type { FolderRef, Song } from '#lib/types.ts';
 
 type Entry = { folder: FolderRef } | { song: Song };
@@ -14,7 +15,14 @@ export const load: PageServerLoad = async (event) => {
 	const id = event.params.id ?? null;
 	if (id !== null && (id.length === 0 || id.length >= 256)) error(404, 'That folder does not exist.');
 
-	const folder = await library(event, (ctx) => folderDetail(ctx, id));
+	const folder = await library(event, async (context) => {
+		const folder = await folderDetail(context, id);
+		const hideBlacklisted =
+			event.locals.settings?.hideBlacklisted === true && context.backend.setBlacklisted !== undefined;
+		if (!hideBlacklisted) return folder;
+		const artists = await blacklistedArtistIds(context);
+		return { ...folder, songs: excludingBlacklistedSongs(folder.songs, artists) };
+	});
 
 	/*
 	 * Folders, then tracks, 100 to a page between them. A folder is read whole

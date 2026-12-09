@@ -5,6 +5,7 @@ import { forgetSharedItems } from '#lib/server/shares.ts';
 import { refusedCredential } from '#lib/server/library.ts';
 import { smartFor } from '#lib/server/smartplaylists.ts';
 import type { AuthenticatedSession } from '#lib/server/auth.ts';
+import { blacklistedSongIds } from '#lib/server/blacklist.ts';
 
 const MAX_SONGS = 1000;
 
@@ -32,7 +33,13 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 	if (songIds.length === 0) error(400, 'songIds must contain at least one track');
 
 	try {
-		await backendFor(session.account.backend).addToPlaylist(session.credential, params.id, songIds);
+		const backend = backendFor(session.account.backend);
+		const blocked = await blacklistedSongIds(
+			{ backend, credential: session.credential, accountId: session.account.id },
+			songIds
+		);
+		if (blocked.size > 0) error(409, 'Blacklisted tracks cannot be added to a playlist');
+		await backend.addToPlaylist(session.credential, params.id, songIds);
 		// A link to this playlist serves the edit on its next request.
 		forgetSharedItems(session.account.id);
 		return json({ id: params.id, added: songIds.length });

@@ -58,6 +58,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 	try {
 		await backend.setBlacklisted(session.credential, body.id, body.kind as BlacklistKind, body.blacklisted);
 		forgetDetails(session.account.id);
+		forgetListings(session.account.id, 'blacklisted');
 		if (body.kind === 'artist') forgetListings(session.account.id, 'artists');
 		await clearMixes(session.account.id);
 		return json({ id: body.id, kind: body.kind, blacklisted: body.blacklisted });

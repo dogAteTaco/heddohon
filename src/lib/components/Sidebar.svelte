@@ -15,7 +15,7 @@
 	type Link = {
 		href: string;
 		label: string;
-		icon: 'home' | 'album' | 'artist' | 'genre' | 'playlist' | 'folder' | 'radio' | 'history' | 'heart' | 'people' | 'search' | 'queue';
+		icon: 'home' | 'album' | 'artist' | 'genre' | 'playlist' | 'folder' | 'radio' | 'history' | 'heart' | 'people' | 'search' | 'queue' | 'ban';
 		exact?: boolean;
 		also?: string;
 		view?: string;
@@ -43,6 +43,7 @@
 					...(page.data.radio ? [{ href: '/radio', label: 'Radio', icon: 'radio' as const, exact: false }] : []),
 					{ href: '/history', label: 'History', icon: 'history' as const, exact: false, also: '/stats' },
 					{ href: '/favourites', label: 'Favourites', icon: 'heart' as const, exact: false },
+					...(page.data.blacklisting ? [{ href: '/blacklisted', label: 'Blacklisted', icon: 'ban' as const, exact: false }] : []),
 					...(page.data.profiles ? [{ href: '/people', label: 'People', icon: 'people' as const, exact: false }] : [])
 				]
 	);
@@ -121,10 +122,6 @@
 -->
 <nav class="rail hh-glass hh-tint-morph hh-float" class:measured aria-label={party ? 'Listening party navigation' : 'Primary'}>
 	<Tip group>
-		<a class="brand" href="/" title={appName}>
-			<span class="mark" aria-hidden="true"><Logo size={19} /></span>
-			<span class="wordmark hh-visually-hidden">{appName}</span>
-		</a>
 
 		<ul class="links" bind:this={list}>
 			<li

@@ -108,7 +108,7 @@ class Listeners {
 			this.error = `“${listener.title}” is not in the library you can play from.`;
 			return false;
 		}
-		if (how === 'queue') player.addToQueue(songs);
+		if (how === 'queue') player.addToQueue(songs, true, 'track');
 		else await player.playNow(songs);
 		return true;
 	}

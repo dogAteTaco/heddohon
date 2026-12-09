@@ -9,7 +9,7 @@ import { refusedCredential, type LibraryContext } from '#lib/server/library.ts';
 import { dailyMixes } from '#lib/server/mixes.ts';
 import { soundIndex } from '#lib/server/analysis/results.ts';
 import { soundAlikeMix } from '#lib/server/analysis/similar.ts';
-import type { MixSeed, Song } from '#lib/types.ts';
+import type { BlacklistOverride, MixSeed, Song } from '#lib/types.ts';
 import { blacklistedArtistIds, excludingBlacklistedSongs, randomSongs } from '#lib/server/blacklist.ts';
 
 type Source = 'album' | 'playlist' | 'artist' | 'genre' | 'folder' | 'starred' | 'random' | 'mix' | 'sound' | 'daily';
@@ -38,6 +38,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		limit?: unknown;
 		part?: unknown;
 		of?: unknown;
+		overrideKind?: unknown;
 	} | null;
 
 	const source = body?.source;
@@ -62,7 +63,14 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		let more: boolean | undefined;
 		switch (source) {
 			case 'album':
-				songs = (await albumDetail(ctx, id!)).songs;
+				{
+					const album = await albumDetail(ctx, id!);
+					songs = album.songs.map((song) => ({
+						...song,
+						blockedByAlbumBlacklist: album.blacklisted === true,
+						blockedByParentBlacklist: album.blacklisted === true
+					}));
+				}
 				break;
 			case 'playlist':
 				songs = (await backend.getPlaylist(cred, id!)).songs;
@@ -96,7 +104,13 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 					undefined,
 					request.signal
 				);
-				songs = albums.flatMap((album) => album?.songs ?? []);
+				songs = albums.flatMap((album) =>
+					album?.songs.map((song) => ({
+						...song,
+						blockedByAlbumBlacklist: album.blacklisted === true,
+						blockedByParentBlacklist: album.blacklisted === true
+					})) ?? []
+				);
 				break;
 			}
 			case 'folder':
@@ -115,11 +129,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 				if (!MIX_SEEDS.includes(of as MixSeed)) error(400, `of must be one of ${MIX_SEEDS.join(', ')}`);
 				// 100 tracks, about five hours. A mix is ranked by likeness to its
 				// seed, so its tail is the least like it.
-				const [candidates, blacklisted] = await Promise.all([
-					backend.getInstantMix(cred, of as MixSeed, id!, 100),
-					blacklistedArtistIds(ctx)
-				]);
-				songs = excludingBlacklistedSongs(candidates, blacklisted);
+				songs = await backend.getInstantMix(cred, of as MixSeed, id!, 100);
 				break;
 			}
 			// Songs that sound like this one, from sound analysis (#323). Empty
@@ -130,12 +140,9 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 					songs = [];
 					break;
 				}
-				const [[seed], blacklisted] = await Promise.all([
-					backend.getSongs(cred, [id!]),
-					blacklistedArtistIds(ctx)
-				]);
+				const [seed] = await backend.getSongs(cred, [id!]);
 				const candidates = seed?.id === id ? await soundAlikeMix(index, (ids) => backend.getSongs(cred, ids), seed) : [];
-				songs = excludingBlacklistedSongs(candidates, blacklisted);
+				songs = candidates;
 				break;
 			}
 			// Today's daily mix by its place, 1 to 3; see `mixes.ts`.
@@ -152,6 +159,28 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 				const limit = typeof body?.limit === 'number' ? Math.min(200, Math.max(1, body.limit)) : 50;
 				songs = await randomSongs(ctx, limit);
 			}
+		}
+		const blacklistedArtists = await blacklistedArtistIds(ctx);
+		songs = songs.map((song) => ({
+			...song,
+			blockedByArtistBlacklist: song.artistId !== null && blacklistedArtists.has(song.artistId),
+			blockedByParentArtistBlacklist: source === 'artist' && blacklistedArtists.has(id!),
+			blockedByParentBlacklist:
+				song.blockedByParentBlacklist === true ||
+				(source === 'artist' && blacklistedArtists.has(id!)) ||
+				(song.artistId !== null && blacklistedArtists.has(song.artistId))
+		}));
+		const override: BlacklistOverride | undefined =
+			source === 'album' && body?.overrideKind === 'album'
+				? 'album'
+				: source === 'artist' && body?.overrideKind === 'artist'
+					? 'artist'
+					: undefined;
+		songs = excludingBlacklistedSongs(songs, blacklistedArtists, override, override ? id! : undefined);
+		if (override === 'artist') {
+			songs = songs.map((song) =>
+				song.artistId === id ? { ...song, blockedByArtistBlacklist: false } : song
+			);
 		}
 		return json(more === undefined ? { songs } : { songs, more });
 	} catch (err) {

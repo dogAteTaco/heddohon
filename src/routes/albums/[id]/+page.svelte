@@ -172,7 +172,7 @@
 						{#if page.data.party.access === 'add' && album.songs.length > 0}
 							<button
 								class="hh-button"
-								onclick={() => void together.addMany(album.songs)}
+								onclick={() => void together.addMany(album.songs, 'album', album.id)}
 								aria-label="Add album to the listening party queue"
 								title="Add to party queue"
 							>
@@ -203,7 +203,7 @@
 						</button>
 						<button
 							class="hh-button"
-							onclick={() => player.addToQueue(album.songs)}
+							onclick={() => player.addToQueue(album.songs, true, 'album')}
 							disabled={album.songs.length === 0}
 							data-wide
 							aria-label="Add to queue"

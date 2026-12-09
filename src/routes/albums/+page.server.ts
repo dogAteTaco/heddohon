@@ -1,6 +1,6 @@
 import type { PageServerLoad } from './$types';
 import { library } from '#lib/server/library.ts';
-import { randomAlbums } from '#lib/server/blacklist.ts';
+import { albumsWithoutBlacklist, randomAlbums } from '#lib/server/blacklist.ts';
 import type { AlbumSort } from '#lib/types.ts';
 
 const SORTS: AlbumSort[] = [
@@ -26,11 +26,14 @@ export const load: PageServerLoad = async (event) => {
 	const offset = (page - 1) * PAGE_SIZE;
 
 	// One extra row says whether a next page exists. Subsonic has no count query.
-	const albums = await library(event, (ctx) =>
-		sort === 'random'
-			? randomAlbums(ctx, PAGE_SIZE + 1, offset)
-			: ctx.backend.getAlbums(ctx.credential, { sort, limit: PAGE_SIZE + 1, offset })
-	);
+	const albums = await library(event, (ctx) => {
+		if (sort === 'random') return randomAlbums(ctx, PAGE_SIZE + 1, offset);
+		const fetchPage = (pageOffset: number, limit: number) =>
+			ctx.backend.getAlbums(ctx.credential, { sort, limit, offset: pageOffset });
+		return event.locals.settings?.hideBlacklisted === true && ctx.backend.setBlacklisted
+			? albumsWithoutBlacklist(ctx, fetchPage, offset, PAGE_SIZE + 1)
+			: fetchPage(offset, PAGE_SIZE + 1);
+	});
 
 	return {
 		albums: albums.slice(0, PAGE_SIZE),

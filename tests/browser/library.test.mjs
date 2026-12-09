@@ -132,6 +132,72 @@ describe('star ratings', () => {
 });
 
 describe('blacklists', () => {
+	test('the blacklisted page lists tracks, albums and artists with their blacklist controls', async () => {
+		const { page, problems } = await watchedPage();
+		try {
+			await page.goto(app.url + '/artists', { waitUntil: 'networkidle' });
+			const results = await page.evaluate(async () => {
+				const items = [
+					{ id: 's5a', kind: 'song' },
+					{ id: 'al6', kind: 'album' },
+					{ id: 'ar7', kind: 'artist' }
+				];
+				const responses = await Promise.all(items.map((item) =>
+					fetch('/api/blacklist', {
+						method: 'POST',
+						headers: { 'content-type': 'application/json' },
+						body: JSON.stringify({ ...item, blacklisted: true })
+					})
+				));
+				return responses.map((response) => response.status);
+			});
+			assert.deepEqual(results, [200, 200, 200]);
+
+			await page.goto(app.url + '/blacklisted?tab=songs', { waitUntil: 'networkidle' });
+			assert.equal(await page.getByRole('heading', { name: 'Blacklisted', exact: true }).count(), 1);
+			assert.equal(await page.locator('main .track', { hasText: 'Song 5a' }).count(), 1);
+			assert.equal(await page.locator('nav.rail a[href="/blacklisted"]').count(), 1);
+			assert.equal(await page.getByRole('button', { name: 'Remove song from blacklist' }).count(), 1);
+			const removedSong = page.waitForResponse((response) => response.url().endsWith('/api/blacklist'));
+			await page.getByRole('button', { name: 'Remove song from blacklist' }).click();
+			await removedSong;
+			await page.goto(app.url + '/blacklisted?tab=songs', { waitUntil: 'networkidle' });
+			assert.equal(await page.locator('main .track', { hasText: 'Song 5a' }).count(), 0);
+
+			await page.goto(app.url + '/blacklisted?tab=albums', { waitUntil: 'networkidle' });
+			assert.equal(await page.locator('a.card[href="/albums/al6"]').count(), 1);
+			assert.equal(await page.getByRole('button', { name: 'Remove album from blacklist' }).count(), 1);
+
+			await page.goto(app.url + '/blacklisted?tab=artists', { waitUntil: 'networkidle' });
+			assert.equal(await page.locator('a.card[href="/artists/ar7"]').count(), 1);
+			assert.equal(await page.getByRole('button', { name: 'Remove artist from blacklist' }).count(), 1);
+		} finally {
+			await page.evaluate(async () => {
+				const items = [
+					{ id: 's5a', kind: 'song' },
+					{ id: 'al6', kind: 'album' },
+					{ id: 'ar7', kind: 'artist' }
+				];
+				await Promise.all(items.map((item) =>
+					fetch('/api/blacklist', {
+						method: 'POST',
+						headers: { 'content-type': 'application/json' },
+						body: JSON.stringify({ ...item, blacklisted: false })
+					})
+				));
+			});
+			subsonic.state.blacklisted.clear();
+			subsonic.state.blacklistCalls.length = 0;
+			const context = page.context();
+			await page.close();
+			await context.request.put(`${app.url}/api/play-state`, {
+				headers: { origin: app.url, 'content-type': 'application/json' },
+				data: { songIds: [], index: 0, position: 0, repeat: 'off', shuffle: false }
+			});
+		}
+		assert.deepEqual(problems, []);
+	});
+
 	test('a track, album and artist can be blacklisted and unblacklisted with their respective ids', async () => {
 		const { page, problems } = await watchedPage();
 		subsonic.state.blacklisted.add('s5a');
@@ -212,6 +278,180 @@ describe('blacklists', () => {
 			assert.ok(await page.locator('a.card[href="/albums/al2"]').count());
 		} finally {
 			subsonic.state.blacklisted.clear();
+			await page.close();
+		}
+		assert.deepEqual(problems, []);
+	});
+
+	test('hidden blacklisted items leave the catalogs and searches can show them again', async () => {
+		const { page, problems } = await watchedPage();
+		const blacklist = [
+			{ id: 's5a', kind: 'song' },
+			{ id: 'al6', kind: 'album' },
+			{ id: 'ar7', kind: 'artist' }
+		];
+		let previousHide = false;
+		try {
+			previousHide = await page.evaluate(async () => (await (await fetch('/api/settings')).json()).hideBlacklisted);
+			await page.evaluate(async () => {
+				await fetch('/api/settings', {
+					method: 'PATCH',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ hideBlacklisted: false })
+				});
+			});
+			await page.goto(app.url + '/settings?tab=appearance', { waitUntil: 'networkidle' });
+			const save = page.waitForResponse((response) =>
+				response.url().includes('?/save') && response.request().method() === 'POST'
+			);
+			await page.locator('#switch-hideBlacklisted').click();
+			await save;
+			assert.equal(
+				await page.evaluate(async () => (await (await fetch('/api/settings')).json()).hideBlacklisted),
+				true,
+				'the setting did not save'
+			);
+
+			const statuses = await page.evaluate(async (items) => {
+				const responses = await Promise.all(items.map((item) =>
+					fetch('/api/blacklist', {
+						method: 'POST',
+						headers: { 'content-type': 'application/json' },
+						body: JSON.stringify({ ...item, blacklisted: true })
+					})
+				));
+				return responses.map((response) => response.status);
+			}, blacklist);
+			assert.deepEqual(statuses, [200, 200, 200]);
+
+			await page.goto(app.url + '/albums?sort=alphabetical', { waitUntil: 'networkidle' });
+			assert.equal(await page.locator('a.card[href="/albums/al6"]').count(), 0);
+			assert.equal(await page.locator('a.card[href="/albums/al7"]').count(), 0, 'albums by a blacklisted artist remained visible');
+			await page.goto(app.url + '/artists', { waitUntil: 'networkidle' });
+			assert.equal(await page.locator('a.card[href="/artists/ar7"]').count(), 0);
+
+			const apiSongs = await page.evaluate(async () =>
+				(await (await fetch('/api/search?q=Song%205a')).json()).songs
+			);
+			assert.equal(apiSongs.some((song) => song.id === 's5a'), false, 'the shared search API returned a blacklisted track');
+
+			await page.goto(app.url + '/albums/al5', { waitUntil: 'networkidle' });
+			const blacklistedTrack = page.locator('main .track', { hasText: 'Song 5a' });
+			assert.equal(await blacklistedTrack.count(), 1, 'the album tracklist hid a blacklisted track');
+			assert.match(await blacklistedTrack.getAttribute('class'), /\bblacklisted\b/);
+			assert.equal(await blacklistedTrack.getByRole('button', { name: 'Play Song 5a' }).isDisabled(), false);
+			assert.equal(await blacklistedTrack.getByRole('button', { name: 'Add blacklisted Song 5a to the queue anyway' }).isDisabled(), false);
+			assert.equal(await blacklistedTrack.getByRole('button', { name: 'Add Song 5a to a playlist' }).isDisabled(), true);
+			const queuedBlacklistedTrack = page.waitForRequest((request) => {
+				if (new URL(request.url()).pathname !== '/api/play-state' || request.method() !== 'PUT') return false;
+				return JSON.parse(request.postData() ?? '{}').songIds?.includes('s5a') === true;
+			});
+			await blacklistedTrack.getByRole('button', { name: 'Add blacklisted Song 5a to the queue anyway' }).click();
+			await queuedBlacklistedTrack;
+			const albumBlacklisted = await page.evaluate(async () =>
+				(
+					await fetch('/api/blacklist', {
+						method: 'POST',
+						headers: { 'content-type': 'application/json' },
+						body: JSON.stringify({ id: 'al5', kind: 'album', blacklisted: true })
+					})
+				).ok
+			);
+			assert.equal(albumBlacklisted, true);
+			const availableAlbumTracks = await page.evaluate(async () =>
+				(await (
+					await fetch('/api/tracks', {
+						method: 'POST',
+						headers: { 'content-type': 'application/json' },
+						body: JSON.stringify({ source: 'album', id: 'al5' })
+					})
+				).json()).songs.map((song) => song.id)
+			);
+			assert.equal(availableAlbumTracks.length, 0, 'a blacklisted album remained in default queue results');
+			const overrideAlbumTracks = await page.evaluate(async () =>
+				(await (
+					await fetch('/api/tracks', {
+						method: 'POST',
+						headers: { 'content-type': 'application/json' },
+						body: JSON.stringify({ source: 'album', id: 'al5', overrideKind: 'album' })
+					})
+				).json()).songs.map((song) => song.id)
+			);
+			assert.ok(overrideAlbumTracks.includes('s5b'), 'the album override did not include its eligible track');
+			assert.ok(!overrideAlbumTracks.includes('s5a'), 'the album override included an individually blacklisted track');
+			await page.evaluate(async () =>
+				fetch('/api/blacklist', {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ id: 'al5', kind: 'album', blacklisted: false })
+				})
+			);
+			const defaultArtistTracks = await page.evaluate(async () =>
+				(await (
+					await fetch('/api/tracks', {
+						method: 'POST',
+						headers: { 'content-type': 'application/json' },
+						body: JSON.stringify({ source: 'artist', id: 'ar7' })
+					})
+				).json()).songs
+			);
+			assert.equal(defaultArtistTracks.length, 0, 'a blacklisted artist remained in default queue results');
+			const overrideArtistTracks = await page.evaluate(async () =>
+				(await (
+					await fetch('/api/tracks', {
+						method: 'POST',
+						headers: { 'content-type': 'application/json' },
+						body: JSON.stringify({ source: 'artist', id: 'ar7', overrideKind: 'artist' })
+					})
+				).json()).songs
+			);
+			assert.ok(overrideArtistTracks.length > 0, 'the artist override did not include eligible artist tracks');
+			const playlistStatuses = await page.evaluate(async () => {
+				const headers = { 'content-type': 'application/json' };
+				const add = await fetch('/api/playlists/pl1/tracks', {
+					method: 'POST',
+					headers,
+					body: JSON.stringify({ songIds: ['s5a'] })
+				});
+				const create = await fetch('/api/playlists', {
+					method: 'POST',
+					headers,
+					body: JSON.stringify({ name: 'Blacklisted test', songIds: ['s5a'] })
+				});
+				return [add.status, create.status];
+			});
+			assert.deepEqual(playlistStatuses, [409, 409], 'playlist APIs accepted a blacklisted track');
+			await page.goto(app.url + '/search?q=Song%205a', { waitUntil: 'networkidle' });
+			assert.equal(await page.locator('main .track', { hasText: 'Song 5a' }).count(), 0);
+			await page.locator('.blacklisted-toggle [role="switch"]').click();
+			await page.waitForURL(/showBlacklisted=1/);
+			assert.equal(await page.locator('main .track', { hasText: 'Song 5a' }).count(), 1);
+
+			await page.goto(app.url + '/artists/ar7', { waitUntil: 'networkidle' });
+			assert.equal(await page.locator('a[href="/albums/al7"]').count(), 0);
+			await page.goto(app.url + '/blacklisted?tab=songs', { waitUntil: 'networkidle' });
+			assert.equal(await page.locator('main .track', { hasText: 'Song 5a' }).count(), 1);
+			await page.goto(app.url + '/blacklisted?tab=albums', { waitUntil: 'networkidle' });
+			assert.equal(await page.locator('a.card[href="/albums/al6"]').count(), 1);
+			await page.goto(app.url + '/blacklisted?tab=artists', { waitUntil: 'networkidle' });
+			assert.equal(await page.locator('a.card[href="/artists/ar7"]').count(), 1);
+		} finally {
+			await page.evaluate(async ({ items, hideBlacklisted }) => {
+				await Promise.all(items.map((item) =>
+					fetch('/api/blacklist', {
+						method: 'POST',
+						headers: { 'content-type': 'application/json' },
+						body: JSON.stringify({ ...item, blacklisted: false })
+					})
+				));
+				await fetch('/api/settings', {
+					method: 'PATCH',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ hideBlacklisted })
+				});
+			}, { items: [...blacklist, { id: 'al5', kind: 'album' }], hideBlacklisted: previousHide });
+			subsonic.state.blacklisted.clear();
+			subsonic.state.blacklistCalls.length = 0;
 			await page.close();
 		}
 		assert.deepEqual(problems, []);

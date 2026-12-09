@@ -304,22 +304,31 @@ export function selectionActions(): SelectionAction[] {
 	const all = selection.songs();
 	if (all.length === 0) return [];
 	const songs = all.filter((song) => !song.live);
+	const queueable = songs;
+	const playlistSongs = songs;
 	const starred = songs.length > 0 && songs.every((song) => isStarred('song', song.id, song.starred));
 	const then = (run: () => unknown) => () => {
 		selection.clear();
 		return run();
 	};
-	const actions: SelectionAction[] = [
-		{ label: 'Play', icon: 'play', run: then(() => player.playNow(all)) },
-		{ label: 'Play next', icon: 'skip', run: then(() => player.playNext(all)) },
-		{ label: 'Add to queue', icon: 'queue', run: then(() => player.addToQueue(all)) }
-	];
-	if (songs.length > 0) {
+	const actions: SelectionAction[] = queueable.length > 0
+		? [
+				{ label: 'Play', icon: 'play', run: then(() => player.playNow(queueable)) },
+				{ label: 'Play next', icon: 'skip', run: then(() => player.playNext(queueable)) },
+				{ label: 'Add to queue', icon: 'queue', run: then(() => player.addToQueue(queueable, true, 'track')) }
+			]
+		: [];
+	if (playlistSongs.length > 0) {
 		actions.push(
 			{
 				label: 'Add to playlist…',
 				icon: 'plus',
-				run: then(() => addSongsToPlaylist(songs, songs.length === 1 ? songs[0].title : `${songs.length} songs`))
+				run: then(() =>
+					addSongsToPlaylist(
+						playlistSongs,
+						playlistSongs.length === 1 ? playlistSongs[0].title : `${playlistSongs.length} songs`
+					)
+				)
 			},
 			{
 				label: starred ? 'Remove from favourites' : 'Add to favourites',

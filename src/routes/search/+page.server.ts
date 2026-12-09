@@ -1,6 +1,7 @@
 import type { PageServerLoad } from './$types';
 import { library, libraryContext } from '#lib/server/library.ts';
 import { remembered } from '#lib/server/listings.ts';
+import { excludingBlacklistedSearchResults } from '#lib/server/blacklist.ts';
 import { log, reason } from '#lib/server/log.ts';
 import type { Genre } from '#lib/types.ts';
 
@@ -19,9 +20,13 @@ const GENRES_SHOWN = 8;
  */
 export const load: PageServerLoad = async (event) => {
 	const query = (event.url.searchParams.get('q') ?? '').trim();
+	const { backend } = libraryContext(event.locals);
+	const canShowBlacklisted =
+		event.locals.settings?.hideBlacklisted === true && backend.setBlacklisted !== undefined;
+	const showBlacklisted = canShowBlacklisted && event.url.searchParams.get('showBlacklisted') === '1';
 
 	if (query.length < 2) {
-		const { backend, credential, accountId } = libraryContext(event.locals);
+		const { credential, accountId } = libraryContext(event.locals);
 		const genres: Promise<Genre[]> = remembered({ accountId, credential }, 'genres', () => backend.getGenres(credential))
 			.then((all) =>
 				all
@@ -33,12 +38,29 @@ export const load: PageServerLoad = async (event) => {
 				log.warn('section-failed', { section: 'genres', detail: reason(err) });
 				return [];
 			});
-		return { query, results: { albums: [], artists: [], songs: [] }, searched: false, genres };
+		return {
+			query,
+			results: { albums: [], artists: [], songs: [] },
+			searched: false,
+			genres,
+			canShowBlacklisted,
+			showBlacklisted
+		};
 	}
 
-	const results = await library(event, ({ backend, credential }) =>
-		backend.search(credential, query, LIMIT)
-	);
+	const results = await library(event, async (ctx) => {
+		const found = await ctx.backend.search(ctx.credential, query, LIMIT);
+		return canShowBlacklisted && !showBlacklisted
+			? excludingBlacklistedSearchResults(ctx, found)
+			: found;
+	});
 
-	return { query, results, searched: true, genres: Promise.resolve([] as Genre[]) };
+	return {
+		query,
+		results,
+		searched: true,
+		genres: Promise.resolve([] as Genre[]),
+		canShowBlacklisted,
+		showBlacklisted
+	};
 };

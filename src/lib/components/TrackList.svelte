@@ -5,6 +5,7 @@
 	import { contextMenu } from '#lib/client/context-menu.svelte.ts';
 	import { SelectableList } from '#lib/client/selection.svelte.ts';
 	import { addSongsToPlaylist } from '#lib/client/playlists.svelte.ts';
+	import { isBlacklisted } from '#lib/client/blacklist.svelte.ts';
 	import { shareComposer } from '#lib/client/share.svelte.ts';
 	import { together } from '#lib/client/together.svelte.ts';
 	import { page } from '$app/state';
@@ -74,6 +75,8 @@
 	const currentId = $derived(partyMode ? null : (player.current?.id ?? null));
 
 	const credited = (song: Song) => Boolean(song.artist) && song.artist !== albumArtist;
+	const blocked = (song: Song) =>
+		song.blockedByParentBlacklist === true || isBlacklisted('song', song.id, song.blacklisted);
 
 	/*
 	 * Several rows picked at once; see `selection.svelte.ts`. The selection is
@@ -251,6 +254,7 @@
 		{#each songs as song, index (song.id + ':' + index)}
 			{@const isCurrent = song.id === currentId}
 			{@const isSelected = selectable.has(index)}
+			{@const blockedSong = blocked(song)}
 			{#if onadd && addedSongIds.has(song.id)}
 				<!-- Hide tracks already added to playlist in suggestion mode -->
 			{:else}
@@ -267,6 +271,7 @@
 					class="track"
 					class:current={isCurrent}
 					class:selected={isSelected}
+					class:blacklisted={blockedSong}
 					class:suggesting={Boolean(onadd)}
 					role={displayOnly ? undefined : 'button'}
 					tabindex={displayOnly ? undefined : 0}
@@ -352,6 +357,7 @@
 									disabled={partyMode && !partyCanAdd}
 									onclick={() => activate(index)}
 									aria-label={partyMode ? `Add ${song.title} to the party queue` : isCurrent && player.running ? `Pause ${song.title}` : `Play ${song.title}`}
+									title={blockedSong ? 'Confirm to play this blacklisted track' : undefined}
 								>
 									<span class="resting">
 										{#if partyMode}
@@ -378,12 +384,16 @@
 								disabled={partyMode && !partyCanAdd}
 								onclick={() => activate(index)}
 								aria-label={partyMode ? `Add ${song.title} to the party queue` : isCurrent && player.running ? `Pause ${song.title}` : `Play ${song.title}`}
+								title={blockedSong ? 'Confirm to play this blacklisted track' : undefined}
 							></button>
 						{/if}
 					</div>
 
 					<div class="meta">
-						<span class="title hh-truncate">{song.title}</span>
+						<span class="title hh-truncate">
+							{song.title}
+							{#if blockedSong}<span class="blacklisted-label">Blacklisted</span>{/if}
+						</span>
 						{#if isSelected}<span class="hh-visually-hidden">Selected</span>{/if}
 						{#if credited(song) || (showAlbum && song.album) || (displayOnly && song.addedBy)}
 							<span class="sub hh-truncate hh-muted">
@@ -423,13 +433,13 @@
 							<button
 								class="row-action"
 								data-select-skip
-								disabled={addingSongId !== null || addedSongIds.has(song.id)}
+								disabled={blockedSong || addingSongId !== null || addedSongIds.has(song.id)}
 								onclick={(event) => {
 									event.stopPropagation();
 									onadd?.(song);
 								}}
 								aria-label="{addedSongIds.has(song.id) ? 'Added' : addingSongId === song.id ? 'Adding' : 'Add'} {song.title} to this playlist"
-								title={addedSongIds.has(song.id) ? 'Already added' : addingSongId === song.id ? 'Adding to playlist' : 'Add to playlist'}
+								title={blockedSong ? 'Blacklisted tracks cannot be added to playlists' : addedSongIds.has(song.id) ? 'Already added' : addingSongId === song.id ? 'Adding to playlist' : 'Add to playlist'}
 							>
 								<Icon name={addedSongIds.has(song.id) ? 'check' : 'plus'} size={16} />
 							</button>
@@ -442,7 +452,7 @@
 										void together.add(song);
 									}}
 									aria-label="Add {song.title} to the party queue"
-									title="Add to party queue"
+									title={blockedSong ? 'Add blacklisted track to party queue' : 'Add to party queue'}
 								>
 									<Icon name="queue" size={16} />
 								</button>
@@ -456,22 +466,23 @@
 								class="row-action"
 								onclick={(event) => {
 									event.stopPropagation();
-									player.addToQueue([song]);
+									player.addToQueue([song], true, 'track');
 								}}
-								aria-label="Add {song.title} to the queue"
-								title="Add to queue"
+								aria-label={blockedSong ? `Add blacklisted ${song.title} to the queue anyway` : `Add ${song.title} to the queue`}
+								title={blockedSong ? 'Add blacklisted track anyway' : 'Add to queue'}
 							>
 								<Icon name="queue" size={16} />
 							</button>
 							{#if !onadd}
 								<button
 									class="row-action"
+									disabled={blockedSong}
 									onclick={(event) => {
 										event.stopPropagation();
 										addSongsToPlaylist([song], song.title);
 									}}
 									aria-label="Add {song.title} to a playlist"
-									title="Add to playlist"
+									title={blockedSong ? 'Blacklisted tracks cannot be added to playlists' : 'Add to playlist'}
 								>
 									<Icon name="plus" size={16} />
 								</button>
@@ -485,7 +496,7 @@
 									void together.add(song);
 								}}
 								aria-label="Add {song.title} to listen together"
-								title="Add to listen together"
+								title={blockedSong ? 'Add blacklisted track to listen together' : 'Add to listen together'}
 							>
 								<Icon name="radio" size={15} />
 							</button>
@@ -773,6 +784,18 @@
 	.track.current .title {
 		color: var(--accent);
 		font-weight: 600;
+	}
+
+	.blacklisted-label {
+		margin-inline-start: 0.45rem;
+		padding: 0.1rem 0.35rem;
+		border-radius: var(--r-pill);
+		background: color-mix(in srgb, var(--danger) 14%, transparent);
+		color: var(--danger);
+		font-size: 0.625rem;
+		font-weight: 600;
+		letter-spacing: 0.02em;
+		vertical-align: 0.08em;
 	}
 
 	.lead {

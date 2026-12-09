@@ -938,6 +938,18 @@
 						<Select label="Default album sort" name="defaultAlbumSort" bind:value={settings.defaultAlbumSort} options={ALBUM_SORTS} />
 					</label>
 
+					{#if data.blacklisting}
+						<label class="row switch">
+							<span class="label">
+								Hide blacklisted results
+								<span class="hint hh-muted">Remove blacklisted tracks, albums and artists from the catalog and search.</span>
+							</span>
+							<Switch name="hideBlacklisted" bind:checked={settings.hideBlacklisted} />
+						</label>
+					{:else if settings.hideBlacklisted}
+						<input type="hidden" name="hideBlacklisted" value="on" />
+					{/if}
+
 					<label class="row switch">
 						<span class="label">Show quality badge</span>
 						<Switch name="showQualityBadge" bind:checked={settings.showQualityBadge} />

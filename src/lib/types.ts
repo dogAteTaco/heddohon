@@ -44,6 +44,8 @@ export interface ReplayGain {
 	measured?: true;
 }
 
+export type BlacklistOverride = 'track' | 'album' | 'artist';
+
 export interface Song {
 	id: string;
 	title: string;
@@ -62,6 +64,14 @@ export interface Song {
 	starred: boolean;
 	/** Whether the music server blacklisted this track, where supported. */
 	blacklisted?: boolean;
+	/** Whether its album is blacklisted. */
+	blockedByAlbumBlacklist?: boolean;
+	/** Whether its credited artist is blacklisted. */
+	blockedByArtistBlacklist?: boolean;
+	/** Whether the artist container explicitly being queued is blacklisted. */
+	blockedByParentArtistBlacklist?: boolean;
+	/** Whether a blacklisted album or artist blocks this track. */
+	blockedByParentBlacklist?: boolean;
 	/** Epoch millis it was starred, where the server reports it (Subsonic does, Jellyfin does not). */
 	starredAt: number | null;
 	playCount: number | null;

@@ -3,6 +3,7 @@ import { library, libraryContext } from '#lib/server/library.ts';
 import { log, reason } from '#lib/server/log.ts';
 import { albumDetail, albumsByArtist } from '#lib/server/details.ts';
 import { externalLinks, similarAlbums } from '#lib/server/suggestions.ts';
+import { blacklistedArtistIds, excludingBlacklistedAlbums } from '#lib/server/blacklist.ts';
 
 /**
  * How many cards the "You might like" shelf asks the music server for. The
@@ -13,7 +14,28 @@ const SUGGESTION_COUNT = 8;
 
 export const load: PageServerLoad = async (event) => {
 	const ctx = libraryContext(event.locals);
-	const album = await library(event, () => albumDetail(ctx, event.params.id));
+	const hideBlacklisted = event.locals.settings?.hideBlacklisted === true && ctx.backend.setBlacklisted !== undefined;
+	const supportsBlacklisting = ctx.backend.setBlacklisted !== undefined;
+	const [listedAlbum, blacklistedArtists] = await Promise.all([
+		library(event, () => albumDetail(ctx, event.params.id)),
+		supportsBlacklisting ? blacklistedArtistIds(ctx) : Promise.resolve(new Set<string>())
+	]);
+	const album = {
+		...listedAlbum,
+		songs: listedAlbum.songs.map((song) => ({
+			...song,
+			blockedByAlbumBlacklist: listedAlbum.blacklisted === true,
+			blockedByArtistBlacklist: song.artistId
+				? blacklistedArtists.has(song.artistId)
+				: listedAlbum.artistId !== null && blacklistedArtists.has(listedAlbum.artistId),
+			blockedByParentArtistBlacklist: false,
+			blockedByParentBlacklist:
+				listedAlbum.blacklisted === true ||
+				(song.artistId
+					? blacklistedArtists.has(song.artistId)
+					: listedAlbum.artistId !== null && blacklistedArtists.has(listedAlbum.artistId))
+		}))
+	};
 
 	/**
 	 * The rest of the artist's catalogue, newest first, undated releases last.
@@ -22,12 +44,15 @@ export const load: PageServerLoad = async (event) => {
 	 */
 	const artistAlbums = album.artistId
 		? albumsByArtist(ctx, album.artistId)
-				.then((albums) =>
-					albums
+				.then((albums) => {
+					const visible = hideBlacklisted
+						? excludingBlacklistedAlbums(albums, blacklistedArtists)
+						: albums;
+					return visible
 						.filter((other) => other.id !== album.id)
 						.sort((a, b) => (b.year ?? -Infinity) - (a.year ?? -Infinity))
-						.slice(0, SUGGESTION_COUNT)
-				)
+						.slice(0, SUGGESTION_COUNT);
+				})
 				.catch((err) => {
 					log.warn('artist-albums-failed', { album: album.id, detail: reason(err) });
 					return [];
@@ -55,10 +80,12 @@ export const load: PageServerLoad = async (event) => {
 			SUGGESTION_COUNT,
 			{ genre: album.genre, year: album.year },
 			album.songs.map((song) => song.id)
-		).catch((err) => {
-			log.warn('similar-albums-failed', { album: album.id, detail: reason(err) });
-			return [];
-		}),
+		)
+			.then((all) => hideBlacklisted ? excludingBlacklistedAlbums(all, blacklistedArtists) : all)
+			.catch((err) => {
+				log.warn('similar-albums-failed', { album: album.id, detail: reason(err) });
+				return [];
+			}),
 		// MusicBrainz and Last.fm, at the foot of the page. Streamed: on Navidrome
 		// the Last.fm address is its agent's.
 		links: externalLinks(ctx, 'album', album.id).catch((err) => {

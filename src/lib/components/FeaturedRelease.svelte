@@ -29,7 +29,7 @@
 			return;
 		}
 		if (!partyCanAdd) return;
-		await together.addMany(await fetchTracks('album', album.id));
+		await together.addMany(await fetchTracks('album', album.id, undefined, 'album'), 'album', album.id);
 	}
 </script>
 

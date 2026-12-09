@@ -10,6 +10,7 @@
 	 * opens it there.
 	 */
 	import type { ComponentProps } from 'svelte';
+	import type { Song } from '#lib/types.ts';
 	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { fetchTracks, playContainer, playInstantMix, queueContainer } from '#lib/client/actions.ts';
@@ -41,6 +42,8 @@
 		  };
 
 	const subject = $derived(contextMenu.subject);
+	const blocked = (song: Song) =>
+		song.blockedByParentBlacklist === true || isBlacklisted('song', song.id, song.blacklisted);
 
 	/*
 	 * An instant mix can come back empty (on Navidrome without an external
@@ -252,9 +255,10 @@
 	async function withTracks(
 		source: 'album' | 'artist',
 		id: string,
-		then: (songs: Awaited<ReturnType<typeof fetchTracks>>) => unknown
+		then: (songs: Awaited<ReturnType<typeof fetchTracks>>) => unknown,
+		override?: 'album' | 'artist'
 	) {
-		const songs = await fetchTracks(source, id);
+		const songs = await fetchTracks(source, id, undefined, override);
 		if (songs.length > 0) await then(songs);
 	}
 
@@ -266,7 +270,7 @@
 			if (subject.kind === 'selection') {
 				const songs = selection.songs().filter((song) => !song.live);
 				return songs.length > 0
-					? [{ kind: 'action', label: 'Add selection to party queue', icon: 'queue', run: () => together.addMany(songs) }]
+					? [{ kind: 'action', label: 'Add selection to party queue', icon: 'queue', run: () => together.addMany(songs, 'track') }]
 					: [];
 			}
 			if (subject.kind === 'song') {
@@ -280,7 +284,13 @@
 						kind: 'action',
 						label: 'Add artist to party queue',
 						icon: 'queue',
-						run: () => withTracks('artist', subject.artist.id, (songs) => together.addMany(songs))
+						run: () =>
+							withTracks(
+								'artist',
+								subject.artist.id,
+								(songs) => together.addMany(songs, 'artist', subject.artist.id),
+								'artist'
+							)
 					}
 				];
 			}
@@ -289,7 +299,13 @@
 					kind: 'action',
 					label: 'Add album to party queue',
 					icon: 'queue',
-					run: () => withTracks('album', subject.album.id, (songs) => together.addMany(songs))
+					run: () =>
+						withTracks(
+							'album',
+							subject.album.id,
+							(songs) => together.addMany(songs, 'album', subject.album.id),
+							'album'
+						)
 				}
 			];
 		}
@@ -313,16 +329,28 @@
 			const playing = player.current?.id === song.id && player.running;
 			const starred = isStarred('song', song.id, song.starred);
 			const blacklisted = isBlacklisted('song', song.id, song.blacklisted);
+			const blockedSong = blocked(song);
 			list.push(
 				{ kind: 'action', label: playing ? 'Pause' : 'Play', icon: playing ? 'pause' : 'play', run: play },
 				{ kind: 'action', label: 'Play next', icon: 'skip', run: () => player.playNext([song]) },
-				{ kind: 'action', label: 'Add to queue', icon: 'queue', run: () => player.addToQueue([song]) }
+				{
+					kind: 'action',
+					label: blockedSong ? 'Add to queue anyway' : 'Add to queue',
+					icon: 'queue',
+					run: () => player.addToQueue([song], true, 'track')
+				}
 			);
 			// A radio station stands in the queue as a track, and is none of what follows.
 			if (!song.live) {
 				list.push(
 					{ kind: 'rule' },
-					{ kind: 'action', label: 'Add to playlist…', icon: 'plus', run: () => addSongsToPlaylist([song], song.title) },
+					{
+						kind: 'action',
+						label: 'Add to playlist…',
+						icon: 'plus',
+						run: () => addSongsToPlaylist([song], song.title),
+						disabled: blockedSong
+					},
 					{
 						kind: 'action',
 						label: favouriteActionLabel(starred),

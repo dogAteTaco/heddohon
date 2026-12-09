@@ -87,14 +87,15 @@
 		quickBusy = action;
 		quickError = null;
 		try {
-			const songs = await fetchTracks(source, id);
+			const override = action === 'queue' ? source : undefined;
+			const songs = await fetchTracks(source, id, undefined, override);
 			if (songs.length === 0) {
 				quickError = 'No tracks available';
 				return;
 			}
-			if (partyMode && action === 'queue') await together.addMany(songs);
+			if (partyMode && action === 'queue') await together.addMany(songs, override, id);
 			else if (action === 'next') player.playNext(songs);
-			else player.addToQueue(songs);
+			else player.addToQueue(songs, true, override);
 		} catch {
 			quickError = 'Could not load tracks';
 		} finally {

@@ -193,6 +193,7 @@
 		'/stats/recap',
 		'/stats/recap/story',
 		'/favourites',
+		'/blacklisted',
 		'/search',
 		'/settings'
 	];

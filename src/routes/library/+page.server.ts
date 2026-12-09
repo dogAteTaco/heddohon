@@ -1,6 +1,7 @@
 import type { PageServerLoad } from './$types';
 import { libraryContext, librarySettled } from '#lib/server/library.ts';
 import { withPlaylistCovers } from '#lib/server/playlist-covers.ts';
+import { blacklistedArtistIds, excludingBlacklistedAlbums } from '#lib/server/blacklist.ts';
 
 /** Playlists on the shelf under the list: the ones most recently changed. */
 const PLAYLISTS_SHOWN = 12;
@@ -11,10 +12,14 @@ const PLAYLISTS_SHOWN = 12;
  */
 export const load: PageServerLoad = async ({ locals }) => {
 	const { backend, credential, accountId } = libraryContext(locals);
-	const shelves = await librarySettled({
-		recentlyAdded: backend.getAlbums(credential, { sort: 'recentlyAdded', limit: 12, offset: 0 }),
-		playlists: backend.getPlaylists(credential)
-	});
+	const hideBlacklisted = locals.settings?.hideBlacklisted === true && backend.setBlacklisted !== undefined;
+	const [shelves, blacklistedArtists] = await Promise.all([
+		librarySettled({
+			recentlyAdded: backend.getAlbums(credential, { sort: 'recentlyAdded', limit: 12, offset: 0 }),
+			playlists: backend.getPlaylists(credential)
+		}),
+		hideBlacklisted ? blacklistedArtistIds({ backend, credential, accountId }) : Promise.resolve(new Set<string>())
+	]);
 
 	const playlists = await withPlaylistCovers(
 		accountId,
@@ -23,5 +28,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 		.slice(0, PLAYLISTS_SHOWN)
 	);
 
-	return { recentlyAdded: shelves.recentlyAdded ?? [], playlists };
+	const recentlyAdded = shelves.recentlyAdded ?? [];
+	return {
+		recentlyAdded: hideBlacklisted ? excludingBlacklistedAlbums(recentlyAdded, blacklistedArtists) : recentlyAdded,
+		playlists
+	};
 };

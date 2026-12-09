@@ -4,7 +4,12 @@ import { artistListing, availableArtistLetters, filterArtists } from '#lib/serve
 import { paginate, readPageNumber } from '#lib/server/paging.ts';
 
 export const load: PageServerLoad = async (event) => {
-	const all = await library(event, artistListing);
+	const all = await library(event, async (ctx) => {
+		const artists = await artistListing(ctx);
+		return event.locals.settings?.hideBlacklisted === true && ctx.backend.setBlacklisted
+			? artists.filter((artist) => artist.blacklisted !== true)
+			: artists;
+	});
 
 	// Filtered before slicing, so a search covers the whole library.
 	const query = (event.url.searchParams.get('q') ?? '').trim();

@@ -212,7 +212,7 @@ export const COMMANDS: Command[] = [
 		takes: 'search',
 		async run(arg, context) {
 			const found = await find(arg, context);
-			if (found.kind === 'song') player.addToQueue([found.item]);
+			if (found.kind === 'song') player.addToQueue([found.item], true, 'track');
 			else await queueContainer(found.kind, found.item.id);
 			return `queued ${label(found)}`;
 		}

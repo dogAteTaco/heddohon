@@ -7,6 +7,7 @@
 	import MediaGrid from '#lib/components/MediaGrid.svelte';
 	import SectionHeader from '#lib/components/SectionHeader.svelte';
 	import TrackList from '#lib/components/TrackList.svelte';
+	import Switch from '#lib/components/Switch.svelte';
 	import { playContainer } from '#lib/client/actions.ts';
 	import type { PageData } from './$types';
 	import Rise from '#lib/components/Rise.svelte';
@@ -14,6 +15,7 @@
 	let { data }: { data: PageData } = $props();
 
 	let value = $state(untrack(() => data.query));
+	let showBlacklisted = $state(untrack(() => data.showBlacklisted));
 	let input = $state<HTMLInputElement | null>(null);
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	/** The query this field last sent; its results arriving must not rewrite the field. */
@@ -25,6 +27,7 @@
 	// what was typed since.
 	$effect(() => {
 		if (data.query !== sent) value = sent = data.query;
+		showBlacklisted = data.showBlacklisted;
 	});
 
 	/** Typed but not yet answered: the results on screen are for an older query. */
@@ -40,9 +43,24 @@
 		const next = value;
 		timer = setTimeout(() => {
 			sent = next.trim();
-			const target = sent ? `/search?q=${encodeURIComponent(sent)}` : '/search';
+			const params = new URLSearchParams();
+			if (sent) params.set('q', sent);
+			if (showBlacklisted) params.set('showBlacklisted', '1');
+			const query = params.toString();
+			const target = query ? `/search?${query}` : '/search';
 			void goto(target, { reset: false, replace: true });
 		}, 1000);
+	}
+
+	function setShowBlacklisted(show: boolean) {
+		if (timer) clearTimeout(timer);
+		showBlacklisted = show;
+		const searchTerm = value.trim();
+		const params = new URLSearchParams();
+		if (searchTerm) params.set('q', searchTerm);
+		if (show) params.set('showBlacklisted', '1');
+		const queryString = params.toString();
+		void goto(queryString ? `/search?${queryString}` : '/search', { reset: false, replace: true });
 	}
 
 	const { songs, albums, artists } = $derived(data.results);
@@ -57,6 +75,13 @@
 
 <div class="page">
 	<SearchBar bind:input bind:value {searching} oninput={onInput} />
+
+	{#if data.canShowBlacklisted}
+		<label class="blacklisted-toggle">
+			<span>Show blacklisted results</span>
+			<Switch label="Show blacklisted results" checked={showBlacklisted} onchange={setShowBlacklisted} />
+		</label>
+	{/if}
 
 	{#if !data.searched}
 		<!-- Somewhere to go before anything is typed. Streamed; see the loader. -->
@@ -185,6 +210,15 @@
 
 	.hint {
 		padding: var(--space-6) 0;
+	}
+
+	.blacklisted-toggle {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: var(--space-3);
+		color: var(--text-muted);
+		font-size: 0.875rem;
 	}
 
 </style>

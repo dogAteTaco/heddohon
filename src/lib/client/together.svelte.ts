@@ -17,7 +17,7 @@
  * as a member, for "Add to listen together" on a track.
  */
 import type { AdditionEvent, MemberView, PartyAccessMode, PartyControl, PartyView } from '#lib/server/together.ts';
-import type { Song } from '#lib/types.ts';
+import type { BlacklistOverride, Song } from '#lib/types.ts';
 import { player } from './player.svelte';
 
 /** A report that has not moved further than this from where it was is not sent again. */
@@ -185,7 +185,7 @@ class Together {
 		const response = await fetch(`${joined.url}/queue`, {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ songId: song.id })
+			body: JSON.stringify({ songId: song.id, overrideKind: 'track' })
 		}).catch(() => null);
 		if (response?.ok) this.#say(`${song.title} was added to listen together.`, false);
 		else {
@@ -196,14 +196,18 @@ class Together {
 	}
 
 	/** Adds a bounded batch of tracks from a container or multi-selection. */
-	async addMany(songs: Song[]) {
+	async addMany(songs: Song[], override?: BlacklistOverride, targetId?: string) {
 		const joined = this.joined;
 		if (!joined || songs.length === 0) return;
 		const tracks = songs.slice(0, 50);
 		const response = await fetch(`${joined.url}/queue`, {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ songIds: tracks.map((song) => song.id) })
+			body: JSON.stringify({
+				songIds: tracks.map((song) => song.id),
+				...(override ? { overrideKind: override } : {}),
+				...(targetId ? { targetId } : {})
+			})
 		}).catch(() => null);
 		if (response?.ok) {
 			const { entries } = (await response.json()) as { entries: string[] };

@@ -15,7 +15,7 @@
  */
 import { browser } from '$app/env';
 import { untrack } from 'svelte';
-import type { Song } from '#lib/types.ts';
+import type { BlacklistOverride, Song } from '#lib/types.ts';
 import type { Correction } from '#lib/autoeq.ts';
 import type { UserSettings } from '#lib/server/settings.ts';
 import { AudioChain } from './audiochain';
@@ -309,6 +309,8 @@ class Player {
 	 * turning it off (`unshuffled`). Saved with the queue.
 	 */
 	#unshuffledIds: string[] | null = null;
+	/** Blacklist changes made in this tab, including songs not yet in the queue. */
+	#blacklistedIds = new Set<string>();
 	/** Consecutive attempts to pick the current track back up after a drop. */
 	#recoveries = 0;
 	#recoveryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -658,9 +660,11 @@ class Player {
 
 	/** Replaces the queue with a shuffled copy and starts it. */
 	async playShuffled(songs: Song[]) {
-		await this.#start(shuffled(songs), 0, true);
+		const queueable = this.#queueableSongs(songs);
+		if (queueable.length === 0) return;
+		await this.#start(shuffled(queueable), 0, true);
 		// After `#start`, which clears it for every new queue.
-		this.#unshuffledIds = songs.map((song) => song.id);
+		this.#unshuffledIds = queueable.map((song) => song.id);
 		this.#persist();
 	}
 
@@ -669,25 +673,50 @@ class Player {
 	 * one, off for one in its own order. When only `playShuffled` set it, the
 	 * button stayed lit, and saved, over every album played in order afterwards.
 	 */
-	async #start(songs: Song[], startAt: number, shuffle: boolean) {
-		if (songs.length === 0) return;
+	async #start(songs: Song[], startAt: number, shuffle: boolean, override?: BlacklistOverride) {
+		const queueable = this.#queueableSongs(songs, override);
+		if (queueable.length === 0) return;
+		const index =
+			override !== undefined || queueable.length === songs.length
+				? Math.min(Math.max(0, startAt), queueable.length - 1)
+				: songs.slice(0, Math.max(0, startAt)).filter((song) => this.#canQueue(song, override)).length;
 		this.shuffle = shuffle;
 		this.#unshuffledIds = null;
 		this.direction = 1;
-		this.queue = [...songs];
-		this.index = Math.min(Math.max(0, startAt), songs.length - 1);
+		this.queue = queueable;
+		this.index = Math.min(index, queueable.length - 1);
 		this.#preloadedFor = null;
 		await this.#changeTrack();
 		this.#persist();
 	}
 
+	#canQueue(song: Song, override?: BlacklistOverride): boolean {
+		const hasSpecificParentBlock =
+			song.blockedByAlbumBlacklist === true ||
+			song.blockedByArtistBlacklist === true ||
+			song.blockedByParentArtistBlacklist === true;
+		return (
+			(override === 'track' || (song.blacklisted !== true && !this.#blacklistedIds.has(song.id))) &&
+			(override === 'album' || song.blockedByAlbumBlacklist !== true) &&
+			song.blockedByArtistBlacklist !== true &&
+			(override === 'artist' || song.blockedByParentArtistBlacklist !== true) &&
+			(song.blockedByParentBlacklist !== true || hasSpecificParentBlock)
+		);
+	}
+
+	#queueableSongs(songs: Song[], override?: BlacklistOverride): Song[] {
+		return songs.filter((song) => this.#canQueue(song, override));
+	}
+
 	/** `say` is off for the rest of a queue the listener already asked to play. */
-	addToQueue(songs: Song[], say = true) {
-		if (songs.length === 0) return;
+	addToQueue(songs: Song[], say = true, override?: BlacklistOverride) {
 		if (this.queue.length === 0) {
-			void this.playNow(songs);
+			if (override) void this.#start(songs, 0, false, override);
+			else void this.playNow(songs);
 			return;
 		}
+		songs = this.#queueableSongs(songs, override);
+		if (songs.length === 0) return;
 		this.queue = [...this.queue, ...songs];
 		this.#persist();
 		if (say) this.#sayQueued(songs);
@@ -700,11 +729,12 @@ class Player {
 	 * queued they are played, as `addToQueue` does.
 	 */
 	playNext(songs: Song[]) {
-		if (songs.length === 0) return;
 		if (this.queue.length === 0) {
 			void this.playNow(songs);
 			return;
 		}
+		songs = this.#queueableSongs(songs);
+		if (songs.length === 0) return;
 		let at = this.index + 1;
 		while (this.queue[at]?.addedBy) at += 1;
 		this.queue = [...this.queue.slice(0, at), ...songs, ...this.queue.slice(at)];
@@ -817,6 +847,8 @@ class Player {
 
 	/** Sets the blacklist state of every queued copy of a song. */
 	markBlacklisted(id: string, blacklisted: boolean) {
+		if (blacklisted) this.#blacklistedIds.add(id);
+		else this.#blacklistedIds.delete(id);
 		for (const song of this.queue) song.blacklisted = song.id === id ? blacklisted : song.blacklisted;
 	}
 

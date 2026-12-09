@@ -11,11 +11,13 @@ public class VersionsTest {
 		assertTrue(Versions.newer("0.5.1", "0.5.0"));
 		assertTrue(Versions.newer("v0.10.0", "0.9.9"));
 		assertTrue(Versions.newer("1.0.0", "0.99.99"));
+		assertTrue(Versions.newer("0.10.6", "0.10.5+dogAteTaco"));
 	}
 
 	@Test
 	public void theSameOrAnEarlierOneIsNot() {
 		assertFalse(Versions.newer("0.5.0", "0.5.0"));
+		assertFalse(Versions.newer("0.10.5", "0.10.5+dogAteTaco"));
 		assertFalse(Versions.newer("0.4.1", "0.5.0"));
 		assertFalse(Versions.newer("not a version", "0.5.0"));
 		assertFalse(Versions.newer(null, "0.5.0"));

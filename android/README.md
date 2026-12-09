@@ -50,6 +50,8 @@ installs nothing itself.
 ## Building it
 
 Android SDK 36 and JDK 17 or later.
+Local builds use the version in the server's `package.json`, including its
+custom-build suffix. The release workflow supplies its own version.
 
 ```
 ./gradlew testDebugUnitTest lintDebug assembleDebug

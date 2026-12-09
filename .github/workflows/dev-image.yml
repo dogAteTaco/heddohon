@@ -94,7 +94,9 @@ jobs:
       - name: Set the version in package.json
         id: version
         run: |
-          version="$(jq -r .version package.json)-dev.$SHORT"
+          current="$(jq -r .version package.json)"
+          version="${current%%+*}-dev.$SHORT"
+          if [[ "$current" == *+* ]]; then version="$version+${current#*+}"; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           for file in package.json package-lock.json; do
             jq --arg v "$version" '.version = $v | if .packages then .packages[""].version = $v else . end' "$file" > "$file.tmp"

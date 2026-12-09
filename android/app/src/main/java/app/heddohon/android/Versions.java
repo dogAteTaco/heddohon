@@ -23,7 +23,7 @@ final class Versions {
 	private static int[] parts(String version) {
 		int[] numbers = new int[3];
 		if (version == null) return numbers;
-		String[] pieces = version.trim().replaceFirst("^v", "").split("[.-]");
+		String[] pieces = version.trim().replaceFirst("^v", "").split("[.+-]");
 		for (int i = 0; i < 3 && i < pieces.length; i++) {
 			try {
 				numbers[i] = Integer.parseInt(pieces[i]);

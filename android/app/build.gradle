@@ -2,10 +2,10 @@ plugins {
 	id 'com.android.application'
 }
 
-// The version follows Heddohon's releases: `-PversionName=0.5.0` from the
-// release workflow, and a code that counts up with it (0.5.0 is 500).
-def releaseName = (findProperty('versionName') ?: '0.0.0').toString()
-def parts = releaseName.tokenize('.-').take(3).collect { it.isInteger() ? it.toInteger() : 0 }
+// Local builds use the server's version; the release workflow can override it.
+def appVersion = new groovy.json.JsonSlurper().parse(new File(rootProject.projectDir.parentFile, 'package.json')).version
+def releaseName = (findProperty('versionName') ?: appVersion).toString()
+def parts = releaseName.tokenize('.-+').take(3).collect { it.isInteger() ? it.toInteger() : 0 }
 while (parts.size() < 3) parts << 0
 def releaseCode = Math.max(1, parts[0] * 10000 + parts[1] * 100 + parts[2])
 

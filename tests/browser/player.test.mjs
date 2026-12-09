@@ -7,11 +7,23 @@
  * Runs the built app against the mock servers of `tests/e2e`; see `suite.mjs`.
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 import { silentWav } from '../e2e/mocks.mjs';
 import { subsonic, app, browser, context, pick, shown, setSlider, sliderValue, watchedPage, setUpSuite } from './suite.mjs';
 
 setUpSuite();
+
+test('settings shows the server custom build version', async () => {
+	const page = await context.newPage();
+	try {
+		await page.goto(`${app.url}/settings`);
+		const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+		await page.locator('footer.about').getByText(`v${version}`, { exact: true }).waitFor();
+	} finally {
+		await page.close();
+	}
+});
 
 test('desktop Discord name template can be saved and reports invalid values', async () => {
 	const page = await context.newPage();

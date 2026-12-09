@@ -19,6 +19,11 @@ Heddohon is a web music player you host yourself, in front of the Navidrome,
 Subsonic or Jellyfin server you already run. Screenshots and a tour are on
 [heddohon.app](https://heddohon.app).
 
+This custom build is based on Heddohon 0.10.0 and identifies itself as
+`0.10.0+dogAteTaco`. The suffix is SemVer build metadata; it does not make
+the version newer than `0.10.0`. Published release workflows set their own
+versions.
+
 ## What it does differently
 
 **Your music server stays private.** The browser only talks to Heddohon, which

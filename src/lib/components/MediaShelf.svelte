@@ -18,11 +18,14 @@
 		title,
 		href = null,
 		density = 'comfortable',
+		actions: shelfActions,
 		children
 	}: {
 		title: string;
 		href?: string | null;
 		density?: 'compact' | 'comfortable';
+		/** Buttons in the header, ahead of the paging arrows. */
+		actions?: Snippet;
 		children: Snippet;
 	} = $props();
 
@@ -55,6 +58,7 @@
 <section class="shelf">
 	<SectionHeader {title} {href}>
 		{#snippet actions()}
+			{@render shelfActions?.()}
 			{#if !(atStart && atEnd)}
 				<div class="paging">
 					<button

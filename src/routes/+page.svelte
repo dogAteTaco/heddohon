@@ -2,6 +2,7 @@
 	import { albumTitle } from '#lib/releases.ts';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
+	import { invalidateAll } from '$app/navigation';
 	import { player } from '#lib/client/player.svelte.ts';
 	import AlbumTile from '#lib/components/AlbumTile.svelte';
 	import FeaturedRelease from '#lib/components/FeaturedRelease.svelte';
@@ -36,6 +37,23 @@
 		refreshedDiscover = null;
 		discoverError = null;
 	});
+
+	let regeneratingMixes = $state(false);
+	let mixesError = $state<string | null>(null);
+
+	async function regenerateMixes() {
+		regeneratingMixes = true;
+		mixesError = null;
+		try {
+			const response = await fetch('/api/mixes/regenerate', { method: 'POST' });
+			if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
+			await invalidateAll();
+		} catch {
+			mixesError = 'Could not regenerate the daily mixes. Try again.';
+		} finally {
+			regeneratingMixes = false;
+		}
+	}
 
 	async function refreshDiscover() {
 		refreshingDiscover = true;
@@ -206,6 +224,21 @@
 	{#await data.mixes then mixes}
 		{#if mixes.length > 0}
 			<MediaShelf title="Made for you">
+				{#snippet actions()}
+					<button
+						class="hh-button discover-action"
+						type="button"
+						onclick={() => void regenerateMixes()}
+						disabled={regeneratingMixes}
+						aria-busy={regeneratingMixes}
+						aria-label="Regenerate daily mixes"
+						title="Regenerate daily mixes"
+					>
+						<Icon name="shuffle" size={16} />
+						<span class="discover-action-label">{regeneratingMixes ? 'Regenerating…' : 'Regenerate'}</span>
+					</button>
+				{/snippet}
+				{#if mixesError}<p class="hh-muted" role="alert">{mixesError}</p>{/if}
 				{#each mixes as mix (mix.n)}
 					<MediaCard
 						href="/mixes/{mix.n}"

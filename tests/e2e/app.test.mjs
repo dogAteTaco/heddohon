@@ -1561,7 +1561,7 @@ describe('playback on another browser', () => {
 		const report = (client, state) => client.json('/api/together/state', 'POST', { state });
 		const song = (id, extra = {}) => ({ songId: id, title: `Song ${id.slice(1)}`, artist: 'Artist', album: 'Album', coverArt: 'al-3', duration: 180, position: 10, playing: true, ...extra });
 
-		test('live parties are discoverable by compatible accounts when they are not currently listening', async () => {
+		test('live parties remain discoverable by compatible accounts when currently listening or after leaving', async () => {
 			const { client, party } = await host();
 			try {
 				assert.deepEqual((await (await client.json('/api/together/live')).json()).parties, [], 'the host saw its own party as joinable');
@@ -1580,7 +1580,9 @@ describe('playback on another browser', () => {
 
 				const joined = await member(party);
 				try {
-					assert.deepEqual((await (await joined.client.json('/api/together/live')).json()).parties, [], 'an active member saw the party as joinable');
+					assert.deepEqual((await (await joined.client.json('/api/together/live')).json()).parties, [
+						{ url: party.url, hostName: 'testuser', listeners: 1 }
+					], 'an active member could not find the party');
 					await joined.stream.cancel();
 					await joined.stream.closed;
 					assert.deepEqual((await (await joined.client.json('/api/together/live')).json()).parties, [

@@ -210,7 +210,7 @@
 	{:else}
 		<div class="art">
 			{#if coverUrl}
-				<Cover coverArt={current?.coverArt} source={coverUrl} size={512} alt="" radius="var(--r-lg)" />
+				<Cover coverArt={current?.coverArt} source={coverUrl} size={802} alt="" radius="var(--r-lg)" />
 			{:else if current}
 				<div class="blank"><Icon name="album" size={28} /></div>
 			{/if}
@@ -325,10 +325,13 @@
 	.stage > :global(.cover) { max-height: 100%; }
 	
 	.art {
-		max-width: 100%;
-		max-height: 10rem;
+		width: min(100%, 10rem);
+		aspect-ratio: 1;
+		align-self: center;
 		border-radius: var(--r-lg);
 		overflow: hidden;
+		align-items: center;
+		border: 0px;
 		background: var(--bg-sunken);
 	}
 

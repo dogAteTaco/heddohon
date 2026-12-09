@@ -213,6 +213,11 @@
 		gap: var(--space-5);
 		padding: var(--space-5) var(--space-2) var(--space-4);
 		overflow-y: auto;
+		scrollbar-width: none;
+	}
+
+	.rail::-webkit-scrollbar {
+		display: none;
 	}
 
 	.brand {

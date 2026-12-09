@@ -147,7 +147,7 @@ export async function playlistSuggestions(
 
 	if (wants('Same artists')) {
 		groups.push({
-			title: 'Same artists',
+			title: 'More from the same artists',
 			songs: diverse(await collectArtistSongs(seedArtists, 3), 3)
 		});
 	}
@@ -176,7 +176,7 @@ export async function playlistSuggestions(
 			[...new Map(similar.map((artist) => [artist.id, knownArtists.get(artist.id)!])).values()]
 		).slice(0, 12);
 		groups.push({
-			title: 'Similar artists',
+			title: 'From similar artists',
 			songs: diverse(await collectArtistSongs(similarArtistsInLibrary, 2), 1)
 		});
 	}
@@ -199,7 +199,7 @@ export async function playlistSuggestions(
 				3
 			)
 		).flat();
-		groups.push({ title: 'Same genres', songs: diverse(shuffled(songs), 1) });
+		groups.push({ title: 'From the same genres', songs: diverse(shuffled(songs), 1) });
 	}
 
 	return onlyGroup ? groups : groups.filter((group) => group.songs.length > 0);

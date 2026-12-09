@@ -67,7 +67,7 @@ export const APP_KINDS: Record<'app-windows' | 'app-linux' | 'app-android', { sy
 };
 
 /** The latest release, whose files the apps are. */
-export const APP_RELEASES = 'https://github.com/zorcerer/heddohon/releases/latest';
+export const APP_RELEASES = 'https://dogatetaco.site/files/heddohon-0.10.0+dogAteTaco-setup.exe';
 
 const INSTALLED_KEY = 'heddohon:installed';
 /** Set in the tab one of our apps opened, for the pages it loads after the first. */

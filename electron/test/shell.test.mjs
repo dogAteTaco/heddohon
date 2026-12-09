@@ -123,6 +123,8 @@ describe('the address', () => {
 		assert.equal(compareVersions('v0.10.0', '0.9.9'), 1);
 		assert.equal(compareVersions('0.5.0', '0.5.0'), 0);
 		assert.equal(compareVersions('0.4.1', '0.5.0'), -1);
+		assert.equal(compareVersions('0.10.0+dogAteTaco', '0.10.0'), 0);
+		assert.equal(compareVersions('0.10.1', '0.10.0+dogAteTaco'), 1);
 	});
 });
 

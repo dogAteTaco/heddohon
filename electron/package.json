@@ -2,7 +2,7 @@
 	"name": "heddohon-desktop",
 	"productName": "Heddohon",
 	"desktopName": "heddohon.desktop",
-	"version": "0.0.0",
+	"version": "0.10.0+dogAteTaco",
 	"description": "Heddohon in a window of its own, for a server you run.",
 	"private": true,
 	"license": "MIT",

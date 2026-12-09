@@ -36,6 +36,10 @@ app's environment stops it asking at the start.
 
 ## Running it from here
 
+Local desktop builds use `0.10.0+dogAteTaco`; the suffix identifies the
+custom build without changing its version precedence. Release builds set their
+own version in the desktop workflow.
+
 ```
 npm install
 npm start

@@ -1125,6 +1125,8 @@
 						</div>
 						{#if discordNameError}<p class="hh-muted note-inline" role="alert">{discordNameError}</p>{/if}
 						{#if discordNameSaved}<p class="hh-muted note-inline" role="status">Discord name saved.</p>{/if}
+					{:else}
+						<p class="hh-muted note-inline">Update the desktop app to customise the Discord activity name.</p>
 					{/if}
 				{/if}
 

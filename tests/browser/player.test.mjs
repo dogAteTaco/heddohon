@@ -44,6 +44,23 @@ test('desktop Discord name template can be saved and reports invalid values', as
 	}
 });
 
+test('older desktop apps are told that Discord name customisation needs an update', async () => {
+	const page = await context.newPage();
+	try {
+		await page.addInitScript(() => {
+			window.heddohonDiscord = {
+				state: async () => ({ on: true }),
+				set: async (on) => ({ on })
+			};
+		});
+		await page.goto(`${app.url}/settings?tab=playback`);
+		await page.getByText('Update the desktop app to customise the Discord activity name.').waitFor();
+		assert.equal(await page.getByLabel('Discord activity name').count(), 0);
+	} finally {
+		await page.close();
+	}
+});
+
 describe('the policy', () => {
 	/*
 	 * A CSP violation is reported on the console and nowhere else: the page

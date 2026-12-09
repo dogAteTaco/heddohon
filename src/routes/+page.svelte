@@ -122,7 +122,7 @@
 </svelte:head>
 
 <div class="page">
-	<SearchBar link />
+	
 	<header class="masthead">
 		<div class="hello">
 			<!-- The account's picture, or its initial, leading to its profile page. -->
@@ -133,9 +133,11 @@
 			{/if}
 			<h1>Your library</h1>
 		</div>
+		
 		{#if page.data.together && !page.data.party}
 			<JoinPartyButton variant="inline" />
 		{/if}
+		
 		{#if discoverSongs.length > 0 && !page.data.party}
 			<button class="hh-button shuffle" onclick={() => player.playShuffled(discoverSongs)}>
 				<Icon name="shuffle" size={16} />
@@ -143,7 +145,7 @@
 			</button>
 		{/if}
 	</header>
-
+	<SearchBar link />
 
 	<!--
 		The front page: the newest release as the lead, and what was played last

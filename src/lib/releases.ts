@@ -49,6 +49,9 @@ export function releaseKind(album: Pick<Album, 'releaseTypes' | 'songCount' | 'd
 		if (types.includes('live')) return 'live';
 		if (types.includes('ep')) return 'ep';
 		if (types.includes('single')) return 'single';
+		if (types.includes('demo')) return 'demo';
+		if (types.includes('unofficial')) return 'unofficial';
+		if (types.includes('club')) return 'club';
 		return 'album';
 	}
 	const { songCount, duration } = album;

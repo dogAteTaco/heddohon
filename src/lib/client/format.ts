@@ -72,6 +72,8 @@ export function coverUrl(coverArt: string | null | undefined, size: number): str
 	if (!coverArt) return '';
 	const playlistCover = /^hh-playlist-cover:([^:]+):([a-f0-9]{24})$/.exec(coverArt);
 	if (playlistCover) return `/api/playlists/${playlistCover[1]}/cover?v=${playlistCover[2]}`;
+	const radioCover = /^hh-radio-cover:([^:]+):([a-f0-9]{24})$/.exec(coverArt);
+	if (radioCover) return `/api/radio/${radioCover[1]}/cover?v=${radioCover[2]}`;
 	return `/api/cover/${encodeURIComponent(coverArt)}?size=${size}`;
 }
 

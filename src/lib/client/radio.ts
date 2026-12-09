@@ -48,7 +48,7 @@ export function stationSong(station: RadioStation): Song {
 		disc: null,
 		year: null,
 		genre: null,
-		coverArt: null,
+		coverArt: station.coverArt,
 		starred: false,
 		starredAt: null,
 		playCount: null,

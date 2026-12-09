@@ -255,7 +255,7 @@
 				alt="Cover of {playlist.name}"
 				radius="var(--r-lg)"
 			/>
-			{#if playlist.editable}
+			{#if data.canEditCover}
 				<input
 					class="cover-file"
 					type="file"

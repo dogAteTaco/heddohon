@@ -39,7 +39,7 @@ export const DELETE: RequestHandler = async ({ locals, params }) => {
 	if (!session) error(401, 'Not signed in');
 	try {
 		await backendFor(session.account.backend).deletePlaylist(session.credential, params.id);
-		await removePlaylistCover(session.account.id, params.id);
+		await removePlaylistCover(session.account.backend, params.id);
 		// Rules Heddohon kept for it would otherwise point at nothing.
 		await smartFor(session)?.forget(params.id);
 		forgetSharedItems(session.account.id);

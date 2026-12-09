@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { Playlist } from '#lib/types.ts';
+import type { StoredCredential } from './backends/types';
 import { now, store } from './db';
 
 export const MAX_PLAYLIST_COVER_BYTES = 1024 * 1024;
@@ -19,11 +20,17 @@ export function playlistCoverArt(id: string, version: string): string {
 	return `hh-playlist-cover:${encodeURIComponent(id)}:${version}`;
 }
 
-/** Replaces music-server artwork with an account-owned cover, when present. */
-export async function withPlaylistCovers<T extends Playlist>(accountId: string, playlists: T[]): Promise<T[]> {
+/** Only the owner may change a shared cover. */
+export function canEditPlaylistCover(playlist: Playlist, credential: StoredCredential): boolean {
+	if (!playlist.editable) return false;
+	return credential.kind !== 'subsonic' || Boolean(playlist.owner && playlist.owner.toLowerCase() === credential.username.toLowerCase());
+}
+
+/** Replaces music-server artwork with the shared cover, when present. */
+export async function withPlaylistCovers<T extends Playlist>(backend: string, playlists: T[]): Promise<T[]> {
 	const rows = await (await store()).all<{ playlist_id: string; version: string }>(
-		'SELECT playlist_id, version FROM playlist_covers WHERE account_id = ?',
-		accountId
+		'SELECT playlist_id, version FROM shared_playlist_covers WHERE backend = ?',
+		backend
 	);
 	const versions = new Map(rows.map((row) => [row.playlist_id, row.version]));
 	return playlists.map((playlist) => {
@@ -38,23 +45,23 @@ export async function withPlaylistCovers<T extends Playlist>(accountId: string, 
 	});
 }
 
-export async function readPlaylistCover(accountId: string, playlistId: string): Promise<StoredPlaylistCover | null> {
+export async function readPlaylistCover(backend: string, playlistId: string): Promise<StoredPlaylistCover | null> {
 	const row = await (await store()).get<PlaylistCoverRow>(
-		'SELECT cover_data, version FROM playlist_covers WHERE account_id = ? AND playlist_id = ?',
-		accountId,
+		'SELECT cover_data, version FROM shared_playlist_covers WHERE backend = ? AND playlist_id = ?',
+		backend,
 		playlistId
 	);
 	return row ? { bytes: Buffer.from(row.cover_data, 'base64'), version: row.version } : null;
 }
 
-export async function savePlaylistCover(accountId: string, playlistId: string, bytes: Uint8Array): Promise<string> {
+export async function savePlaylistCover(backend: string, playlistId: string, bytes: Uint8Array): Promise<string> {
 	const version = randomBytes(12).toString('hex');
 	await (await store()).run(
-		`INSERT INTO playlist_covers (account_id, playlist_id, cover_data, version, updated_at)
+		`INSERT INTO shared_playlist_covers (backend, playlist_id, cover_data, version, updated_at)
 		 VALUES (?, ?, ?, ?, ?)
-		 ON CONFLICT (account_id, playlist_id) DO UPDATE SET
+		 ON CONFLICT (backend, playlist_id) DO UPDATE SET
 		   cover_data = excluded.cover_data, version = excluded.version, updated_at = excluded.updated_at`,
-		accountId,
+		backend,
 		playlistId,
 		Buffer.from(bytes).toString('base64'),
 		version,
@@ -63,6 +70,6 @@ export async function savePlaylistCover(accountId: string, playlistId: string, b
 	return version;
 }
 
-export async function removePlaylistCover(accountId: string, playlistId: string): Promise<void> {
-	await (await store()).run('DELETE FROM playlist_covers WHERE account_id = ? AND playlist_id = ?', accountId, playlistId);
+export async function removePlaylistCover(backend: string, playlistId: string): Promise<void> {
+	await (await store()).run('DELETE FROM shared_playlist_covers WHERE backend = ? AND playlist_id = ?', backend, playlistId);
 }

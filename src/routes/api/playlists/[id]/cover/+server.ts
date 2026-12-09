@@ -4,18 +4,21 @@ import { library } from '#lib/server/library.ts';
 import {
 	MAX_PLAYLIST_COVER_BYTES,
 	MAX_PLAYLIST_COVER_SIDE,
+	canEditPlaylistCover,
 	playlistCoverArt,
 	readPlaylistCover,
 	removePlaylistCover,
 	savePlaylistCover
 } from '#lib/server/playlist-covers.ts';
 
-export const GET: RequestHandler = async ({ locals, params, url }) => {
+export const GET: RequestHandler = async (event) => {
+	const { locals, params, url } = event;
 	const session = locals.session;
 	if (!session) error(401, 'Not signed in');
 	const playlistId = params.id;
 	if (!playlistId) error(404, 'Playlist not found');
-	const cover = await readPlaylistCover(session.account.id, playlistId);
+	await library(event, ({ backend, credential }) => backend.getPlaylist(credential, playlistId));
+	const cover = await readPlaylistCover(session.account.backend, playlistId);
 	if (!cover || cover.version !== url.searchParams.get('v')) error(404, 'Playlist cover not found');
 	const body = new Uint8Array(cover.bytes.byteLength);
 	body.set(cover.bytes);
@@ -30,7 +33,7 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
 	});
 };
 
-/** Replaces this account's cover on an editable playlist. */
+/** Replaces the shared cover on a playlist owned by this account. */
 export const PUT: RequestHandler = async (event) => {
 	const { locals, params, request } = event;
 	const session = locals.session;
@@ -49,23 +52,23 @@ export const PUT: RequestHandler = async (event) => {
 		error(400, `The picture must be square and at most ${MAX_PLAYLIST_COVER_SIDE} pixels a side`);
 	}
 
-	const version = await library(event, async ({ backend, credential, accountId }) => {
+	const version = await library(event, async ({ backend, credential }) => {
 		const playlist = await backend.getPlaylist(credential, playlistId);
-		if (!playlist.editable) error(403, 'Only your own playlists can have a custom cover');
-		return savePlaylistCover(accountId, playlistId, picture);
+		if (!canEditPlaylistCover(playlist, credential)) error(403, 'Only your own playlists can have a custom cover');
+		return savePlaylistCover(session.account.backend, playlistId, picture);
 	});
 	return json({ coverArt: playlistCoverArt(playlistId, version), version });
 };
 
-/** Removes this account's custom cover, revealing the music-server artwork. */
+/** Removes the shared cover, revealing the music-server artwork. */
 export const DELETE: RequestHandler = async (event) => {
 	const { params } = event;
 	const playlistId = params.id;
 	if (!playlistId) error(404, 'Playlist not found');
-	await library(event, async ({ backend, credential, accountId }) => {
+	await library(event, async ({ backend, credential }) => {
 		const playlist = await backend.getPlaylist(credential, playlistId);
-		if (!playlist.editable) error(403, 'Only your own playlists can have a custom cover');
-		await removePlaylistCover(accountId, playlistId);
+		if (!canEditPlaylistCover(playlist, credential)) error(403, 'Only your own playlists can have a custom cover');
+		await removePlaylistCover(credential.kind, playlistId);
 	});
 	return json({ removed: true });
 };

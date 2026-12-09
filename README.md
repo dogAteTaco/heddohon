@@ -57,12 +57,17 @@ Settings (`cd settings/security`), and `eq` sets the equaliser (`eq bass`).
 
 - Original files up to FLAC 24/192, or transcoded to MP3, Opus or AAC.
 - Crossfade, ReplayGain, a sleep timer and an equaliser with AutoEq headphone corrections.
-- Synced lyrics, instant mixes, internet radio with ICY now-playing metadata when available, and casting to Chromecast and AirPlay.
+- Synced lyrics, instant mixes, internet radio with ICY now-playing metadata and shared station images, and casting to Chromecast and AirPlay. Playlist covers are shared; only the playlist owner can change them.
 - Scrobbling to Last.fm and ListenBrainz.
 - Two-step sign-in with an authenticator app or passkeys, and single sign-on through an OpenID Connect provider (Authelia, Authentik, Keycloak, Pocket ID).
 - Desktop apps for Linux and Windows, and an experimental Android app (Android 14 and later).
 - Optional album version labels under Settings, Look; off by default.
 - AI assistants that speak MCP, such as Claude Code.
+
+On the Radio page, add, change or remove a station image for everyone who can
+see that station. Playlist covers are shared too, but only their owner can
+change them. Existing per-account playlist covers are migrated; if several
+were saved for one playlist, the most recently saved image is used.
 
 ## Quick start
 

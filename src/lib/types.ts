@@ -12,6 +12,7 @@ export interface RadioStation {
 	name: string;
 	/** The station's own page, when the server has one and it is an http or https address. */
 	homePage: string | null;
+	coverArt: string | null;
 }
 
 export interface AudioQuality {

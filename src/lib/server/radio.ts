@@ -44,6 +44,7 @@ import { log, reason } from './log';
 import { MEDIA_CSP } from './proxy';
 import { isPublic, privateAllowedAfter } from './radio-guard';
 import { IcyMetadata } from './icy';
+import { radioCoverArt, radioCoverVersions } from './radio-covers';
 import { APP_VERSION } from './version';
 
 /** To the first byte of the answer. After that only the stall limit below applies. */
@@ -90,7 +91,11 @@ function homePage(raw: string | null): string | null {
 
 /** The stations for the Radio page, without their stream addresses. */
 export async function radioStations(session: AuthenticatedSession): Promise<RadioStation[]> {
-	return (await sources(session)).map((station) => ({ id: station.id, name: station.name, homePage: homePage(station.homePageUrl) }));
+	const [stations, versions] = await Promise.all([sources(session), radioCoverVersions(session.account.backend)]);
+	return stations.map((station) => {
+		const version = versions.get(station.id);
+		return { id: station.id, name: station.name, homePage: homePage(station.homePageUrl), coverArt: version ? radioCoverArt(station.id, version) : null };
+	});
 }
 
 /** The address as a URL this server will fetch, or a refusal. `mayBePrivate`: this hop may be on a private address. */

@@ -880,6 +880,33 @@ describe('internet radio', () => {
 			assert.equal(await panel.locator('h2.title').innerText(), 'Mock FM');
 			assert.match(await panel.locator('.times').innerText(), /Live/);
 			assert.match(await page.evaluate(() => [...document.querySelectorAll('audio')].find((a) => !a.paused).src), /\/api\/radio\/1\/stream\?playback=[a-f0-9]{32}$/);
+			// A picture chosen while listening is immediately used by the player and media session.
+			const picture = await page.evaluate(() => {
+				const canvas = document.createElement('canvas');
+				canvas.width = 8;
+				canvas.height = 8;
+				const context = canvas.getContext('2d');
+				context.fillStyle = '#b32b50';
+				context.fillRect(0, 0, 8, 8);
+				return canvas.toDataURL('image/png').split(',')[1];
+			});
+			await page.getByLabel('Choose image for Mock FM').setInputFiles({ name: 'station.png', mimeType: 'image/png', buffer: Buffer.from(picture, 'base64') });
+			const image = panel.locator('a.art img.current');
+			await image.waitFor();
+			await page.waitForFunction(() => document.querySelector('aside.panel a.art img.current')?.naturalWidth > 0);
+			const imageUrl = await image.getAttribute('src');
+			assert.match(imageUrl, /^\/api\/radio\/1\/cover\?v=[a-f0-9]{24}$/);
+			assert.ok((await page.evaluate(() => navigator.mediaSession.metadata?.artwork[0]?.src))?.includes(imageUrl));
+			const another = await view.newPage();
+			await another.goto(on.url + '/radio');
+			assert.equal(await another.locator('li.station .art img.current').first().getAttribute('src'), imageUrl);
+			await another.close();
+			await page.setViewportSize({ width: 320, height: 800 });
+			assert.equal(await page.locator('li.station').first().evaluate((element) => element.scrollWidth <= element.clientWidth), true);
+			await page.setViewportSize({ width: 1440, height: 900 });
+			await page.getByRole('button', { name: 'Remove image for Mock FM' }).click();
+			await page.waitForFunction(() => !document.querySelector('aside.panel a.art img.current'));
+			assert.equal(await page.evaluate(() => navigator.mediaSession.metadata?.artwork.length), 0);
 			// Nothing to favour, list, read, inspect or share.
 			assert.equal(await panel.getByRole('button', { name: 'Add to playlist' }).count(), 0);
 			assert.equal(await panel.locator('.rounds').count(), 0);

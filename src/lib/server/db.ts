@@ -148,8 +148,7 @@ CREATE TABLE IF NOT EXISTS smart_playlists (
   PRIMARY KEY (account_id, playlist_id)
 );
 
--- A playlist cover owned by Heddohon rather than the music server. The
--- playlist itself stays upstream; only its image is stored here.
+-- Legacy account-owned playlist covers, retained for migration and backups.
 CREATE TABLE IF NOT EXISTS playlist_covers (
   account_id   TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   playlist_id  TEXT NOT NULL,
@@ -157,6 +156,24 @@ CREATE TABLE IF NOT EXISTS playlist_covers (
   version      TEXT NOT NULL,
   updated_at   INTEGER NOT NULL,
   PRIMARY KEY (account_id, playlist_id)
+);
+
+CREATE TABLE IF NOT EXISTS shared_playlist_covers (
+  backend      TEXT NOT NULL,
+  playlist_id  TEXT NOT NULL,
+  cover_data   TEXT NOT NULL,
+  version      TEXT NOT NULL,
+  updated_at   INTEGER NOT NULL,
+  PRIMARY KEY (backend, playlist_id)
+);
+
+CREATE TABLE IF NOT EXISTS radio_covers (
+  backend      TEXT NOT NULL,
+  station_id   TEXT NOT NULL,
+  cover_data   TEXT NOT NULL,
+  version      TEXT NOT NULL,
+  updated_at   INTEGER NOT NULL,
+  PRIMARY KEY (backend, station_id)
 );
 
 -- The account's daily mixes, made at its first visit of the day and kept
@@ -414,6 +431,8 @@ const COPIED_TABLES = {
 	plays: ['account_id', 'song_id', 'played_at', 'title', 'artist', 'artist_id', 'album', 'album_id', 'cover_art', 'duration', 'source', 'device'],
 	smart_playlists: ['account_id', 'playlist_id', 'rules', 'written', 'evaluated_at', 'created_at', 'updated_at'],
 	playlist_covers: ['account_id', 'playlist_id', 'cover_data', 'version', 'updated_at'],
+	shared_playlist_covers: ['backend', 'playlist_id', 'cover_data', 'version', 'updated_at'],
+	radio_covers: ['backend', 'station_id', 'cover_data', 'version', 'updated_at'],
 	integrations: ['account_id', 'kind', 'secret', 'created_at'],
 	profiles: ['account_id', 'handle', 'name', 'shown', 'avatar', 'avatar_at', 'updated_at'],
 	totp: ['account_id', 'secret', 'confirmed', 'last_step', 'created_at'],
@@ -637,6 +656,24 @@ export function store(): Promise<Store> {
 	return opening;
 }
 
+/** Preserve the newest old account-owned cover for each music-server playlist. */
+async function migratePlaylistCovers(database: Store): Promise<void> {
+	await database.exclusive('shared-playlist-covers-migration', async (db) => {
+		if (await db.get('SELECT value FROM meta WHERE key = ?', 'shared_playlist_covers_v1')) return;
+		await db.run(
+			`INSERT INTO shared_playlist_covers (backend, playlist_id, cover_data, version, updated_at)
+			 SELECT backend, playlist_id, cover_data, version, updated_at FROM (
+			   SELECT accounts.backend, covers.playlist_id, covers.cover_data, covers.version, covers.updated_at,
+			          ROW_NUMBER() OVER (PARTITION BY accounts.backend, covers.playlist_id
+			                             ORDER BY covers.updated_at DESC, covers.account_id) AS position
+			   FROM playlist_covers covers JOIN accounts ON accounts.id = covers.account_id
+			 ) ranked WHERE position = 1
+			 ON CONFLICT (backend, playlist_id) DO NOTHING`
+		);
+		await db.run('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING', 'shared_playlist_covers_v1', 'done');
+	});
+}
+
 async function open(): Promise<Store> {
 	const cfg = config();
 	const database = cfg.database;
@@ -644,7 +681,9 @@ async function open(): Promise<Store> {
 		// config() has created the directory and proved it writable.
 		const handle = openSqlite(sqliteFile());
 		closeOpen = async () => void handle.close();
-		return new SqliteStore(handle);
+		const database = new SqliteStore(handle);
+		await migratePlaylistCovers(database);
+		return database;
 	}
 
 	/*
@@ -686,6 +725,7 @@ async function open(): Promise<Store> {
 	await addColumnsPostgres(pool);
 	await pool.query(LATER_INDEXES);
 	if (database.importSqlite) await importFromSqlite(pool);
+	await migratePlaylistCovers(new PostgresStore(pool));
 	log.info('database', { kind: 'postgres', at: database.label, schema: SCHEMA });
 
 	// Without TLS the session and share digests, sealed credentials, settings

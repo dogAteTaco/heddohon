@@ -22,7 +22,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	]);
 
 	const playlists = await withPlaylistCovers(
-		accountId,
+		credential.kind,
 		(shelves.playlists ?? [])
 		.toSorted((a, b) => (b.changedAt ?? -Infinity) - (a.changedAt ?? -Infinity))
 		.slice(0, PLAYLISTS_SHOWN)

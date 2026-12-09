@@ -4,7 +4,7 @@ import { log, reason } from '#lib/server/log.ts';
 import type { SmartRules } from '#lib/smartrules.ts';
 import { smartFor } from '#lib/server/smartplaylists.ts';
 import { playlistSuggestions } from '#lib/server/playlist-suggestions.ts';
-import { withPlaylistCovers } from '#lib/server/playlist-covers.ts';
+import { canEditPlaylistCover, withPlaylistCovers } from '#lib/server/playlist-covers.ts';
 
 /**
  * What the page shows of a smart playlist's rules: the rules, or null where
@@ -41,9 +41,10 @@ export const load: PageServerLoad = async (event) => {
 		// Its songs come from the rules: an edit by hand would be put back.
 		return { playlist: smart && access?.heldHere ? { ...playlist, tracksEditable: false } : playlist, smart };
 	});
-	const [playlistWithCover] = await withPlaylistCovers(ctx.accountId, [playlist]);
+	const [playlistWithCover] = await withPlaylistCovers(ctx.credential.kind, [playlist]);
 	return {
 		playlist: playlistWithCover,
+		canEditCover: canEditPlaylistCover(playlist, ctx.credential),
 		smart,
 		smartFields: access?.fields ?? [],
 		smartSorts: access?.sorts ?? [],

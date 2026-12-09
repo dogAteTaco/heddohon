@@ -667,6 +667,13 @@ class Player {
 		this.#flushPlayState();
 	}
 
+	setRadioCover(id: string, coverArt: string | null) {
+		for (const song of this.queue) {
+			if (song.live && song.id === id) song.coverArt = coverArt;
+		}
+		if (this.current?.live && this.current.id === id) this.#updateMediaSession(this.displayCurrent ?? this.current);
+	}
+
 	// ── Queue control ──────────────────────────────────────────────────────
 
 	/** Replaces the queue and starts at `startAt`, in the order given. */

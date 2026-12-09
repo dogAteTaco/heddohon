@@ -14,7 +14,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 	if (!session) error(401, 'Not signed in');
 	try {
 		const upstreamPlaylists = await backendFor(session.account.backend).getPlaylists(session.credential);
-		const playlists = await withPlaylistCovers(session.account.id, upstreamPlaylists);
+		const playlists = await withPlaylistCovers(session.account.backend, upstreamPlaylists);
 		return json({ playlists });
 	} catch (err) {
 		await refusedCredential(locals, err);

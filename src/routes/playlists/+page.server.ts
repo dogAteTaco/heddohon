@@ -47,7 +47,7 @@ export const load: PageServerLoad = async (event) => {
 		: 'recentlyUpdated';
 
 	const access = event.locals.session ? smartFor(event.locals.session) : null;
-	const { accountId } = libraryContext(event.locals);
+	const { credential } = libraryContext(event.locals);
 	const [upstreamPlaylists, smart] = await library(event, ({ backend, credential }) =>
 		Promise.all([
 			backend.getPlaylists(credential),
@@ -59,7 +59,7 @@ export const load: PageServerLoad = async (event) => {
 			}) ?? null
 		])
 	);
-	const playlists = await withPlaylistCovers(accountId, upstreamPlaylists);
+	const playlists = await withPlaylistCovers(credential.kind, upstreamPlaylists);
 
 	return {
 		playlists: sortPlaylists(playlists, sort),

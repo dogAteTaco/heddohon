@@ -49,6 +49,7 @@
 
 <style>
 	.backlog {
+		--backlog-active-color: #e6b83f;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
@@ -61,9 +62,12 @@
 		cursor: pointer;
 	}
 	.backlog:hover, .backlog:focus-visible { color: var(--glow-color); filter: var(--glow-icon); }
-	.backlog.active { color: var(--accent); }
+	.backlog.active { color: var(--backlog-active-color); }
+	.backlog.active :global(svg) { fill: currentColor; }
 	.backlog:disabled { cursor: wait; opacity: 0.6; }
 	.backlog span { display: none; }
 	:global([data-theme='terminal']) .backlog.labelled { width: auto; font-size: 0.875rem; }
 	:global([data-theme='terminal']) .backlog.labelled span { display: inline; }
+	:global([data-theme='light']) .backlog { --backlog-active-color: #976400; }
+	:global([data-theme='terminal']) .backlog.labelled.active { color: var(--backlog-active-color); }
 </style>

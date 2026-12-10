@@ -258,11 +258,11 @@
 							class="quick-icon"
 							type="button"
 							disabled={quickBusy !== null}
-							aria-label="Play {title} next"
-							title="Play next"
-							aria-busy={quickBusy === 'next'}
-							onclick={() => void queueAction('next')}
-						><Icon name="skip" size={16} /></button>
+							aria-label="Add {title} to the queue"
+							title="Add to queue"
+							aria-busy={quickBusy === 'queue'}
+							onclick={() => void queueAction('queue')}
+						><Icon name="queue" size={16} /></button>
 					{/if}
 					<button
 						class="play"
@@ -282,11 +282,11 @@
 							class="quick-icon"
 							type="button"
 							disabled={quickBusy !== null}
-							aria-label="Add {title} to the queue"
-							title="Add to queue"
-							aria-busy={quickBusy === 'queue'}
-							onclick={() => void queueAction('queue')}
-						><Icon name="queue" size={16} /></button>
+							aria-label="Play {title} next"
+							title="Play next"
+							aria-busy={quickBusy === 'next'}
+							onclick={() => void queueAction('next')}
+						><Icon name="skip" size={16} /></button>
 					{/if}
 				{/if}
 			</div>
@@ -498,7 +498,8 @@
 
 	.quick-tools {
 		top: 0.45rem;
-		right: 0.45rem;
+		left: 50%;
+		translate: -50% 0;
 	}
 
 	.card:hover .quick-tools,
@@ -509,6 +510,7 @@
 	}
 
 	.quick-tools :global(.fav),
+	.quick-tools :global(.backlog),
 	.quick-tools :global(.blacklist),
 	.quick-icon {
 		display: grid;
@@ -525,6 +527,10 @@
 
 	.quick-tools :global(.blacklist.active) {
 		color: var(--danger);
+	}
+
+	.quick-tools :global(.backlog.active) {
+		color: var(--backlog-active-color);
 	}
 
 	.quick-icon:hover,

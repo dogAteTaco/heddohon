@@ -200,6 +200,10 @@ describe('the menu on a right click', () => {
 			await card.getByRole('button', { name: 'Blacklist artist', exact: true }).waitFor();
 			await card.getByRole('button', { name: 'Play Artist 0000 next', exact: true }).waitFor();
 			await card.getByRole('button', { name: 'Add Artist 0000 to the queue', exact: true }).waitFor();
+			assert.deepEqual(
+				await card.locator('.playback-tools button').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label'))),
+				['Add Artist 0000 to the queue', 'Play Artist 0000', 'Play Artist 0000 next']
+			);
 
 			await card.click({ button: 'right' });
 			assert.equal(await menu(page).getAttribute('aria-label'), 'Artist: Artist 0000');

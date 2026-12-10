@@ -1667,6 +1667,11 @@
 	.round :global(.blacklist.active) {
 		color: var(--danger);
 	}
+
+	:global([data-theme]) .round :global(button.backlog.active) {
+		color: var(--backlog-active-color);
+	}
+
 	/* Liquid's rounds are small glass, edged by a hairline of light, as the
 	   buttons over Apple's players are. */
 	:global([data-theme='dark']) .round,

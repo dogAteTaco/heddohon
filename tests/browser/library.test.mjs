@@ -150,6 +150,11 @@ describe('backlog', () => {
 			saved = page.waitForResponse((response) => response.url().endsWith('/api/backlog'));
 			await track.getByRole('button', { name: 'Add song to backlog' }).click();
 			await saved;
+			const trackFill = await track.getByRole('button', { name: 'Remove song from backlog' }).evaluate((button) => ({
+				color: getComputedStyle(button).color,
+				fill: getComputedStyle(button.querySelector('svg')).fill
+			}));
+			assert.equal(trackFill.fill, trackFill.color, 'the active track bookmark should be filled');
 			await page.goto(app.url + '/artists/ar7', { waitUntil: 'networkidle' });
 			saved = page.waitForResponse((response) => response.url().endsWith('/api/backlog'));
 			await page.getByRole('button', { name: 'Add artist to backlog' }).click();
@@ -163,6 +168,23 @@ describe('backlog', () => {
 			await saved;
 			await page.goto(app.url + '/backlog?tab=albums', { waitUntil: 'networkidle' });
 			assert.equal(await page.getByRole('button', { name: 'Remove album from backlog' }).count(), 1);
+			const albumFill = await page.getByRole('button', { name: 'Remove album from backlog' }).evaluate((button) => ({
+				color: getComputedStyle(button).color,
+				fill: getComputedStyle(button.querySelector('svg')).fill
+			}));
+			assert.equal(albumFill.fill, albumFill.color, 'the active album bookmark should be filled');
+			const backgrounds = await page.locator('a.card[href="/albums/al5"] .quick-tools').evaluate((tools) =>
+				['.fav', '.backlog', '.blacklist'].map((selector) => getComputedStyle(tools.querySelector(selector)).backgroundColor)
+			);
+			assert.equal(backgrounds[1], backgrounds[0], 'the backlog button should share the overlay background');
+			assert.equal(backgrounds[1], backgrounds[2], 'the blacklist button should share the overlay background');
+			assert.notEqual(backgrounds[1], 'rgba(0, 0, 0, 0)', 'overlay buttons should have a visible background');
+			const offset = await page.locator('a.card[href="/albums/al5"] .art').evaluate((art) => {
+				const cover = art.getBoundingClientRect();
+				const tools = art.querySelector('.quick-tools').getBoundingClientRect();
+				return Math.abs(cover.left + cover.width / 2 - (tools.left + tools.width / 2));
+			});
+			assert.ok(offset < 1, 'the quick actions should be centered over the cover');
 			await page.goto(app.url + '/backlog?tab=artists', { waitUntil: 'networkidle' });
 			assert.equal(await page.getByRole('button', { name: 'Remove artist from backlog' }).count(), 1);
 		} finally {

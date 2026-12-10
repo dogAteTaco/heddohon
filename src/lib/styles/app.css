@@ -64,7 +64,7 @@
 	--rail-width: 3.75rem;
 	/* The player is a column down the right-hand side, wide enough that the
 	   artwork is not a thumbnail and a two-line title stays two lines. */
-	--player-width: 22rem;
+	--player-width: 26rem;
 	/*
 	 * The column the player collapses to when closed. The panel keeps its width,
 	 * so narrowing the column carries the rest of it past the right-hand edge.

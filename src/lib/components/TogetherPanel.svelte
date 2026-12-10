@@ -6,6 +6,8 @@
 	import { sendPartyControl } from '#lib/client/party-control.ts';
 	import { together } from '#lib/client/together.svelte.ts';
 	import { player } from '#lib/client/player.svelte.ts';
+	import { handOff } from '#lib/client/handoff.ts';
+	import { pullHandlers } from '#lib/client/sheet.svelte.ts';
 	import type { PartyModeView, PartyState, QueueRow } from '#lib/server/together.ts';
 	import ElasticSlider from './bits/ElasticSlider.svelte';
 	import Cover from './Cover.svelte';
@@ -42,6 +44,12 @@
 	const coverUrl = $derived(current?.coverArt ? `${base}/cover?song=${encodeURIComponent(current.songId)}&size=512` : null);
 	const canControl = $derived(joined && !removed && !ended && access === 'add' && !!current);
 	const reactions = ['🔥', '❤️', '👏', '😂', '🎉'];
+
+	function hidePanel() {
+		player.togglePanel();
+		void handOff('player-grip');
+		void handOff('dock-open');
+	}
 
 	async function control(action: 'skip' | 'move' | 'play' | 'pause', from = 0, to = 0) {
 		if (!canControl || controlling || !current) return;
@@ -177,7 +185,17 @@
 	});
 </script>
 
-<section class="party-player" aria-label="Listening party">
+<section class="party-player hh-glass hh-glass--deep hh-tint-morph hh-float" aria-label="Listening party">
+	<button
+		class="grabber"
+		id={player.sheetLayout ? 'player-hide' : undefined}
+		type="button"
+		aria-label="Hide the party player"
+		tabindex={player.sheetLayout ? 0 : -1}
+		onclick={hidePanel}
+		{...pullHandlers}
+	><span></span></button>
+
 	<header class="heading">
 		<div>
 			<p class="hh-eyebrow">Listening together{listeners > 0 ? ` · ${listeners} here` : ''}</p>
@@ -197,7 +215,7 @@
 			<form method="POST" action="/api/together/leave">
 				<button class="hh-button leave" type="submit">Leave</button>
 			</form>
-			<button class="hh-button hide" type="button" aria-label="Hide party player" onclick={() => player.togglePanel()}>
+			<button class="hh-button hide" type="button" aria-label="Hide party player" title="Hide party player" onclick={hidePanel}>
 				<Icon name="chevron-right" size={18} />
 			</button>
 		</div>
@@ -286,7 +304,13 @@
 		height: 100%;
 		min-height: 0;
 		padding: var(--space-5);
+		position: relative;
+		overflow: hidden;
 		color: var(--text-default);
+	}
+
+	.grabber {
+		display: none;
 	}
 
 	.heading,
@@ -314,10 +338,6 @@
 		padding: 0.4rem 0.7rem;
 		border-radius: var(--r-md);
 		font-size: 0.8125rem;
-	}
-
-	.hide {
-		display: none;
 	}
 
 	.stage { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
@@ -451,10 +471,37 @@
 		.party-player {
 			grid-template-rows: auto auto auto auto minmax(0, 1fr);
 			padding: var(--space-4);
+			--glass-base: 92%;
 		}
 
-		.hide {
-			display: inline-flex;
+		.grabber {
+			display: block;
+			position: absolute;
+			inset: 0 0 auto;
+			height: 1.75rem;
+			z-index: 3;
+			touch-action: none;
+			padding: 0;
+			border: 0;
+			background: none;
+			-webkit-tap-highlight-color: transparent;
+		}
+
+		.grabber:focus-visible span {
+			outline: 2px solid var(--accent);
+			outline-offset: 3px;
+		}
+
+		.grabber span {
+			position: absolute;
+			top: 0.5rem;
+			left: 50%;
+			width: 2.5rem;
+			height: 5px;
+			margin-left: -1.25rem;
+			border-radius: var(--r-pill);
+			background: rgb(255 255 255 / 0.62);
+			box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
 		}
 	}
 </style>

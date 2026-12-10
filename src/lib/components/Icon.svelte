@@ -38,6 +38,7 @@
 		| 'chevron-right'
 		| 'chevron-down'
 		| 'trash'
+		| 'clear'
 		| 'lyrics'
 		| 'info'
 		| 'share'
@@ -107,8 +108,7 @@
 		lyrics:
 			'M4.5 6.5h9M4.5 11h11M4.5 15.5h6M17.5 14.2V7.4l3-.9v6.8M17.5 15.8a1.6 1.6 0 1 1-1.7-1.6M20.5 13.3a1.6 1.6 0 1 1-1.7-1.6',
 		trash: 'M5 7h14M9.5 7V5.4A1.4 1.4 0 0 1 10.9 4h2.2a1.4 1.4 0 0 1 1.4 1.4V7M6.8 7l.8 11.2A1.4 1.4 0 0 0 9 19.5h6a1.4 1.4 0 0 0 1.4-1.3L17.2 7',
-		// The dot is a hairline stroke, not a fill, so it has the weight of the
-		// other glyphs.
+		clear: 'm7 21-4.6-4.6a2 2 0 0 1 0-2.8l9.2-9.2a2 2 0 0 1 2.8 0l7.4 7.4a2 2 0 0 1 0 2.8L16 21M5 11l8 8',
 		info: 'M12 4.2a7.8 7.8 0 1 0 0 15.6 7.8 7.8 0 0 0 0-15.6ZM12 10.8v5.4M12 7.9v.5',
 		// Three nodes and the two lines between them, the common share mark.
 		share:

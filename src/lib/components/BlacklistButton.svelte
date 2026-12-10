@@ -7,6 +7,7 @@
 		kind,
 		blacklisted = false,
 		labelled = false,
+		size = 16,
 		compact = false
 	}: {
 		id: string;
@@ -14,6 +15,7 @@
 		blacklisted?: boolean;
 		labelled?: boolean;
 		compact?: boolean;
+		size?: number;
 	} = $props();
 
 	let failed = $state(false);
@@ -48,7 +50,7 @@
 		void toggle();
 	}}
 >
-	<Icon name="ban" size={16} />
+	<Icon name="ban" size={size} />
 	{#if labelled}<span class="label">{active ? 'blacklisted' : 'blacklist'}</span>{/if}
 </button>
 {#if failed}<span class="hh-visually-hidden" role="alert">Could not update blacklist. Try again.</span>{/if}

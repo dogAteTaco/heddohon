@@ -235,7 +235,9 @@
 	const volumeIcon = $derived(
 		player.muted || player.volume === 0 ? 'mute' : player.volume < 0.5 ? 'volume-low' : 'volume'
 	);
-	const queueTotal = $derived(player.queue.reduce((sum, track) => sum + track.duration, 0));
+	const queueTotal = $derived(
+		player.queue.reduce((sum, track, index) => index  >= player.index ? sum + track.duration : sum, 0)
+	);
 
 	/*
 	 * Reordering the queue.
@@ -426,7 +428,8 @@
 				<div class="queue-head">
 					<span class="hh-eyebrow">Queue</span>
 					<span class="hh-numeric hh-muted">
-						{player.queue.length} · {formatDuration(queueTotal)}
+						<!-- Count of remaining tracks in the queue -->
+						{player.queue.length - player.index} · {formatDuration(queueTotal)}
 					</span>
 					<!-- A new queue from the playing track, where the queue is. -->
 					{#if player.current && !player.current.live}
@@ -495,7 +498,7 @@
 									<span class="row-text">
 										<span class="row-title hh-truncate">{track.title}</span>
 										<span class="row-sub hh-truncate hh-muted">
-											{track.artist ?? 'Unknown artist'}{#if track.addedBy}<span class="row-by">{` · Added by ${track.addedBy.name}`}</span>{/if}
+											{track.artist ?? 'Unknown artist'} · {formatDuration(track.duration)} {#if track.addedBy}<span class="row-by">{` · Added by ${track.addedBy.name}`}</span>{/if}
 										</span>
 									</span>
 									<button
@@ -545,7 +548,7 @@
 						{/if}
 						{#if player.index > 0}
 							<button class="queue-clear" onclick={() => player.clearPlayed()}>
-								<Icon name="trash" size={14} />
+								<Icon name="close" size={14} />
 								Clear played
 							</button>
 						{/if}
@@ -600,11 +603,12 @@
 					</p>
 					<p class="album hh-clamp-2 hh-muted">
 						{#if song.albumId}
-							<a href="/albums/{song.albumId}">{song.album ?? ''}</a>
+							<a href="/albums/{song.albumId}">{song.album ?? ''} {song.year ? `(${song.year})` : ''}</a>
 						{:else}
 							{song.album ?? ''}
 						{/if}
 					</p>
+					
 				{:else}
 					<h2 class="title">Nothing playing</h2>
 					<!-- An empty queue: a way to start something from the panel itself. -->
@@ -627,11 +631,11 @@
 			{#if song && !song.live}
 				<div class="rounds">
 					<span class="round">
-						<FavouriteButton id={song.id} kind="song" starred={song.starred} size={19} />
+						<FavouriteButton id={song.id} kind="song" starred={song.starred} size={18} />
 						
 					</span>
 					<span class="round">
-						<BlacklistButton id={song.id} kind="song" blacklisted={song.blacklisted} />
+						<BlacklistButton id={song.id} kind="song" blacklisted={song.blacklisted} size={14} />
 					</span>
 					<button
 						class="round"
@@ -639,7 +643,7 @@
 						aria-label="Add to playlist"
 						title="Add to playlist"
 					>
-						<Icon name="plus" size={19} />
+						<Icon name="plus" size={14} />
 					</button>
 				</div>	
 			{/if}
@@ -1124,7 +1128,7 @@
 						<!-- Keyed, so a track added from anywhere pops the count as it changes. -->
 						{#key player.queue.length}
 							{#if player.queue.length > 0}
-								<span class="count hh-numeric">{player.queue.length}</span>
+								<span class="count hh-numeric">{player.queue.length - player.index}</span>
 							{/if}
 						{/key}
 					</button>
@@ -1610,7 +1614,6 @@
 	.artist a {
 		display: block;
 		min-width: 0;
-		text-decoration: underline;
 		text-underline-offset: 3px;
 		text-decoration-thickness: 1px;
 		text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
@@ -1632,8 +1635,8 @@
 	   from the transport row's. */
 	.round,
 	.round :global(button) {
-		width: 2.25rem;
-		height: 2.25rem;
+		width: 1.85rem;
+		height: 1.85rem;
 		border-radius: 50%;
 		display: grid;
 		place-items: center;
@@ -1642,14 +1645,6 @@
 		backdrop-filter: var(--control-blur);
 		border: 1px solid var(--border-strong);
 		color: var(--text-muted);
-	}
-
-	/* FavouriteButton draws its own button, so the wrapper adds no second face
-	   behind it. */
-	/* The heart takes the round's colour, as the glyphs beside it do. */
-	.round {
-		--fav-idle: currentColor;
-		--fav-liked: currentColor;
 	}
 
 	.round:has(:global(button)) {
@@ -1665,6 +1660,9 @@
 		filter: var(--glow-icon);
 	}
 
+	.round :global(.blacklist.active) {
+		color: var(--danger);
+	}
 	/* Liquid's rounds are small glass, edged by a hairline of light, as the
 	   buttons over Apple's players are. */
 	:global([data-theme='dark']) .round,

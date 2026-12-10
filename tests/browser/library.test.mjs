@@ -185,6 +185,17 @@ describe('backlog', () => {
 				return Math.abs(cover.left + cover.width / 2 - (tools.left + tools.width / 2));
 			});
 			assert.ok(offset < 1, 'the quick actions should be centered over the cover');
+			const animatedOffset = await page.locator('a.card[href="/albums/al5"] .art').evaluate((art) => {
+				const tools = art.querySelector('.quick-tools');
+				const animation = tools.animate([{ translate: '0px 0px' }, { translate: '0px 0px' }], { duration: 1000 });
+				animation.pause();
+				const cover = art.getBoundingClientRect();
+				const overlay = tools.getBoundingClientRect();
+				const result = Math.abs(cover.left + cover.width / 2 - (overlay.left + overlay.width / 2));
+				animation.cancel();
+				return result;
+			});
+			assert.ok(animatedOffset < 1, 'layout animation should not displace the quick actions');
 			await page.goto(app.url + '/backlog?tab=artists', { waitUntil: 'networkidle' });
 			assert.equal(await page.getByRole('button', { name: 'Remove artist from backlog' }).count(), 1);
 		} finally {

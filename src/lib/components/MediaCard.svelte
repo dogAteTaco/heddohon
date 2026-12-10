@@ -490,7 +490,7 @@
 		gap: 0.4rem;
 		opacity: 0;
 		pointer-events: none;
-		transform: translateY(-0.2rem);
+		transform: translate(-50%, -0.2rem);
 		transition:
 			opacity var(--dur-hover) var(--ease-out),
 			transform var(--dur-state) var(--ease-out);
@@ -499,14 +499,13 @@
 	.quick-tools {
 		top: 0.45rem;
 		left: 50%;
-		translate: -50% 0;
 	}
 
 	.card:hover .quick-tools,
 	.card:focus-within .quick-tools {
 		opacity: 1;
 		pointer-events: auto;
-		transform: translateY(0);
+		transform: translate(-50%, 0);
 	}
 
 	.quick-tools :global(.fav),
@@ -642,7 +641,7 @@
 		.quick-card:not(:hover):not(:focus-within) .quick-tools {
 			opacity: 1;
 			pointer-events: auto;
-			transform: none;
+			transform: translate(-50%, 0);
 		}
 	}
 

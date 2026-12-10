@@ -31,6 +31,7 @@ export const load: LayoutServerLoad = async ({ locals, url, cookies }) => {
 			profiles: false,
 			ratings: false,
 			blacklisting: false,
+			backlogging: false,
 			analysis: false,
 			account: null,
 			serverLabel: '',
@@ -74,6 +75,7 @@ export const load: LayoutServerLoad = async ({ locals, url, cookies }) => {
 		ratings: Boolean(session && backendFor(session.account.backend).setRating),
 		// Whether this music server can blacklist tracks and artists.
 		blacklisting: Boolean(session && backendFor(session.account.backend).setBlacklisted),
+		backlogging: Boolean(session && backendFor(session.account.backend).setBacklogged),
 		// Whether Track details asks for a song's tempo, key and loudness; see `/api/sound/[id]`.
 		analysis: cfg.analysis,
 		account: session?.account ?? null,

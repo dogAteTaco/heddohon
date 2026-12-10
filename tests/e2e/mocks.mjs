@@ -112,6 +112,8 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 		]),
 		blacklisted: new Set(),
 		blacklistCalls: [],
+		backlogged: new Set(),
+		backlogCalls: [],
 		/**
 		 * The libraries `getMusicFolders` lists. Each holds a folder per artist
 		 * (`d-ar{i}`) and one empty folder, `d-empty`, under a top folder
@@ -289,6 +291,7 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 		size: 20_000_000,
 		starred: state.starred.get(`s${i}${side}`),
 		blacklisted: state.blacklisted.has(`s${i}${side}`),
+		backlogged: state.backlogged.has(`s${i}${side}`),
 		userRating: state.ratings.get(`s${i}${side}`),
 		...(state.songGenre ? { genre: state.songGenre } : {}),
 		...(state.songArtistCredits.get(`s${i}${side}`) ?? {}),
@@ -309,6 +312,7 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 		year: 2000 + (i % 20),
 		userRating: state.ratings.get(id),
 		blacklisted: state.blacklisted.has(id),
+		backlogged: state.backlogged.has(id),
 		...(state.releaseTypes.has(id) ? { releaseTypes: state.releaseTypes.get(id) } : {}),
 		...(state.albumShapes.get(id) ?? {}),
 		// A 2009 edition of a record from 1979, and a date with no year (Navidrome
@@ -322,7 +326,8 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 		albumCount: i === 0 ? 2 : 1,
 		coverArt: `ar-${i}`,
 		starred: state.starred.get(`ar${i}`),
-		blacklisted: state.blacklisted.has(`ar${i}`)
+		blacklisted: state.blacklisted.has(`ar${i}`),
+		backlogged: state.backlogged.has(`ar${i}`)
 	});
 	const index = (id) => Number.parseInt(String(id).replace(/^\D+/, ''), 10);
 
@@ -358,6 +363,7 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 			channels: 2,
 			...(s.starred ? { starred: true, starredAt: s.starred } : {}),
 			...(s.blacklisted ? { blacklisted: true } : {}),
+			...(s.backlogged ? { backlogged: true } : {}),
 			...(s.userRating ? { rating: s.userRating } : {}),
 			...(s.playCount === undefined ? {} : { playCount: s.playCount }),
 			...(s.replayGain
@@ -664,6 +670,15 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 				const artists = [...state.starred.keys()].filter((id) => id.startsWith('ar')).map((id) => artist(index(id)));
 				return send(ok({ starred2: { song: songs, album: albums, artist: artists } }));
 			}
+			case 'getBacklog': {
+				const songs = [...state.backlogged].filter((id) => id.startsWith('s'))
+					.map((id) => song(index(id), id.endsWith('b') ? 'b' : 'a'));
+				const albums = [...state.backlogged].filter((id) => id.startsWith('al'))
+					.map((id) => album(index(id), id));
+				const artists = [...state.backlogged].filter((id) => id.startsWith('ar'))
+					.map((id) => artist(index(id)));
+				return send(ok({ backlog: { song: songs, album: albums, artist: artists } }));
+			}
 			case 'getBlacklisted': {
 				const songs = [...state.blacklisted]
 					.filter((id) => id.startsWith('s'))
@@ -694,6 +709,15 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 			case 'unstar':
 				for (const id of [...p.getAll('id'), ...p.getAll('albumId'), ...p.getAll('artistId')]) state.starred.delete(id);
 				return send(ok({}));
+			case 'backlog':
+			case 'unbacklog': {
+				state.backlogCalls.push({ method, id: p.get('id'), albumId: p.get('albumId'), artistId: p.get('artistId') });
+				for (const id of [...p.getAll('id'), ...p.getAll('albumId'), ...p.getAll('artistId')]) {
+					if (method === 'backlog') state.backlogged.add(id);
+					else state.backlogged.delete(id);
+				}
+				return send(ok({}));
+			}
 			case 'blacklist':
 			case 'unblacklist': {
 				state.blacklistCalls.push({

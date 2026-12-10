@@ -15,7 +15,7 @@
 	type Link = {
 		href: string;
 		label: string;
-		icon: 'home' | 'album' | 'artist' | 'genre' | 'playlist' | 'folder' | 'radio' | 'history' | 'heart' | 'people' | 'search' | 'queue' | 'ban';
+		icon: 'home' | 'album' | 'artist' | 'genre' | 'playlist' | 'folder' | 'radio' | 'history' | 'heart' | 'people' | 'search' | 'queue' | 'ban' | 'bookmark';
 		exact?: boolean;
 		also?: string;
 		view?: string;
@@ -43,6 +43,7 @@
 					...(page.data.radio ? [{ href: '/radio', label: 'Radio', icon: 'radio' as const, exact: false }] : []),
 					{ href: '/history', label: 'History', icon: 'history' as const, exact: false, also: '/stats' },
 					{ href: '/favourites', label: 'Favourites', icon: 'heart' as const, exact: false },
+					...(page.data.backlogging ? [{ href: '/backlog', label: 'Backlog', icon: 'bookmark' as const, exact: false }] : []),
 					...(page.data.blacklisting ? [{ href: '/blacklisted', label: 'Blacklisted', icon: 'ban' as const, exact: false }] : []),
 					...(page.data.profiles ? [{ href: '/people', label: 'People', icon: 'people' as const, exact: false }] : [])
 				]

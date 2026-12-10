@@ -6,6 +6,7 @@
 	import Sleeve from '#lib/components/Sleeve.svelte';
 	import FavouriteButton from '#lib/components/FavouriteButton.svelte';
 	import BlacklistButton from '#lib/components/BlacklistButton.svelte';
+	import BacklogButton from '#lib/components/BacklogButton.svelte';
 	import MixButton from '#lib/components/MixButton.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { page } from '$app/state';
@@ -142,6 +143,9 @@
 							<RatingStars id={album.id} kind="album" rating={album.rating} />
 						{/if}
 						<span class="favourite"><FavouriteButton id={album.id} kind="album" starred={album.starred} size={20} labelled /></span>
+						{#if page.data.backlogging}
+							<BacklogButton id={album.id} kind="album" backlogged={album.backlogged} labelled />
+						{/if}
 						{#if page.data.blacklisting}
 							<BlacklistButton id={album.id} kind="album" blacklisted={album.blacklisted} labelled />
 						{/if}
@@ -237,6 +241,7 @@
 										artistId: album.artistId ?? null,
 										coverArt: album.coverArt ?? null,
 										blacklisted: album.blacklisted,
+										backlogged: album.backlogged,
 										rating: album.rating ?? null
 									}
 								}, event.detail === 0)}

@@ -131,6 +131,49 @@ describe('star ratings', () => {
 	});
 });
 
+describe('backlog', () => {
+	test('controls and the sidebar page show and update tracks, albums and artists', async () => {
+		const { page, problems } = await watchedPage();
+		try {
+			await page.goto(app.url + '/albums/al5', { waitUntil: 'networkidle' });
+			let saved = page.waitForResponse((response) => response.url().endsWith('/api/backlog'));
+			await page.locator('header.hero').getByRole('button', { name: 'Add album to backlog' }).click();
+			await saved;
+			const track = page.locator('main .track', { hasText: 'Song 5a' });
+			await track.hover();
+			const widths = await track.locator('.actions').evaluate((actions) =>
+				[actions.querySelector('.backlog'), actions.querySelector('.blacklist'), actions.querySelector('.row-action')]
+					.map((button) => button.getBoundingClientRect().width)
+			);
+			assert.ok(Math.abs(widths[0] - widths[2]) < 1 && Math.abs(widths[1] - widths[2]) < 1,
+				'track action buttons should have matching widths');
+			saved = page.waitForResponse((response) => response.url().endsWith('/api/backlog'));
+			await track.getByRole('button', { name: 'Add song to backlog' }).click();
+			await saved;
+			await page.goto(app.url + '/artists/ar7', { waitUntil: 'networkidle' });
+			saved = page.waitForResponse((response) => response.url().endsWith('/api/backlog'));
+			await page.getByRole('button', { name: 'Add artist to backlog' }).click();
+			await saved;
+			await page.locator('nav.rail a[href="/backlog"]').click();
+			await page.getByRole('heading', { name: 'Backlog', exact: true }).waitFor();
+			await page.locator('main .track', { hasText: 'Song 5a' }).waitFor();
+			await page.locator('main .track', { hasText: 'Song 5a' }).hover();
+			saved = page.waitForResponse((response) => response.url().endsWith('/api/backlog'));
+			await page.getByRole('button', { name: 'Remove song from backlog' }).click();
+			await saved;
+			await page.goto(app.url + '/backlog?tab=albums', { waitUntil: 'networkidle' });
+			assert.equal(await page.getByRole('button', { name: 'Remove album from backlog' }).count(), 1);
+			await page.goto(app.url + '/backlog?tab=artists', { waitUntil: 'networkidle' });
+			assert.equal(await page.getByRole('button', { name: 'Remove artist from backlog' }).count(), 1);
+		} finally {
+			subsonic.state.backlogged.clear();
+			subsonic.state.backlogCalls.length = 0;
+			await page.close();
+		}
+		assert.deepEqual(problems, []);
+	});
+});
+
 describe('blacklists', () => {
 	test('the blacklisted page lists tracks, albums and artists with their blacklist controls', async () => {
 		const { page, problems } = await watchedPage();

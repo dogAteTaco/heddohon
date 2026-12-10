@@ -12,6 +12,7 @@
 	import Cover from './Cover.svelte';
 	import FavouriteButton from './FavouriteButton.svelte';
 	import BlacklistButton from './BlacklistButton.svelte';
+	import BacklogButton from './BacklogButton.svelte';
 	import Icon from './Icon.svelte';
 	import QualityBadge from './QualityBadge.svelte';
 	import Rise from './Rise.svelte';
@@ -470,6 +471,9 @@
 							{/if}
 						{:else}
 							<FavouriteButton id={song.id} kind="song" starred={song.starred} />
+							{#if page.data.backlogging}
+								<BacklogButton id={song.id} kind="song" backlogged={song.backlogged} />
+							{/if}
 							{#if page.data.blacklisting}
 								<BlacklistButton id={song.id} kind="song" blacklisted={song.blacklisted} compact />
 							{/if}
@@ -937,6 +941,12 @@
 		display: flex;
 		align-items: center;
 		gap: 0.125rem;
+	}
+
+	.actions > :global(button.backlog),
+	.actions > :global(button.blacklist) {
+		width: auto;
+		height: auto;
 	}
 
 	.actions > :global(*) {

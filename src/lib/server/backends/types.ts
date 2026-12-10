@@ -307,6 +307,7 @@ export interface MediaBackend {
 	getStarred(cred: StoredCredential): Promise<SearchResults>;
 	/** Blacklisted songs, albums and artists where the server can list them. */
 	getBlacklisted?(cred: StoredCredential): Promise<SearchResults>;
+	getBacklog?(cred: StoredCredential): Promise<SearchResults>;
 	search(cred: StoredCredential, query: string, limit: number): Promise<SearchResults>;
 
 	/**
@@ -327,6 +328,7 @@ export interface MediaBackend {
 	getPlaylistPaths(cred: StoredCredential, id: string): Promise<(string | null)[]>;
 
 	setStarred(cred: StoredCredential, id: string, kind: StarKind, starred: boolean): Promise<void>;
+	setBacklogged?(cred: StoredCredential, id: string, kind: StarKind, backlogged: boolean): Promise<void>;
 	/** Blacklists or unblacklists a song, album or artist. Subsonic supports this; Jellyfin does not. */
 	setBlacklisted?(
 		cred: StoredCredential,

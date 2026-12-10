@@ -14,6 +14,7 @@
 	import { remote } from '#lib/client/remote.svelte.ts';
 	import { settleStarred } from '#lib/client/favourites.svelte.ts';
 	import { settleBlacklisted } from '#lib/client/blacklist.svelte.ts';
+	import { settleBacklogged } from '#lib/client/backlog.svelte.ts';
 	import { together } from '#lib/client/together.svelte.ts';
 	import { followCanvas, tintFrom } from '#lib/client/artwork.ts';
 	import { ambience } from '#lib/client/ambience.svelte.ts';
@@ -194,6 +195,7 @@
 		'/stats/recap/story',
 		'/favourites',
 		'/blacklisted',
+		'/backlog',
 		'/search',
 		'/settings'
 	];
@@ -720,6 +722,7 @@
 		if (type !== 'enter') {
 			settleStarred();
 			settleBlacklisted();
+			settleBacklogged();
 		}
 	});
 

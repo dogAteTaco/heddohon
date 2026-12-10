@@ -868,6 +868,10 @@ class Player {
 		for (const song of this.queue) if (song.id === id) song.starred = starred;
 	}
 
+	markBacklogged(id: string, backlogged: boolean) {
+		for (const song of this.queue) if (song.id === id) song.backlogged = backlogged;
+	}
+
 	/** Sets the blacklist state of every queued copy of a song. */
 	markBlacklisted(id: string, blacklisted: boolean) {
 		if (blacklisted) this.#blacklistedIds.add(id);

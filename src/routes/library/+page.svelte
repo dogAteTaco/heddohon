@@ -28,6 +28,7 @@
 
 	const MORE = $derived([
 		{ href: '/history', label: 'Recently played', icon: 'history' as const },
+		...(data.backlogging ? [{ href: '/backlog', label: 'Backlog', icon: 'bookmark' as const }] : []),
 		...(data.profiles ? [{ href: '/people', label: 'People', icon: 'people' as const }] : []),
 		{ href: '/stats', label: 'Your listening', icon: 'history' as const },
 		{ href: '/screen', label: 'Living-room screen', icon: 'screen' as const },

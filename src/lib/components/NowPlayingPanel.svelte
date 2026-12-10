@@ -59,6 +59,7 @@
 	import Seekbar from './Seekbar.svelte';
 	import Visualiser from './Visualiser.svelte';
 	import BlacklistButton from './BlacklistButton.svelte';
+	import BacklogButton from './BacklogButton.svelte';
 
 	let { showQualityBadge = true }: { showQualityBadge?: boolean } = $props();
 
@@ -634,6 +635,9 @@
 						<FavouriteButton id={song.id} kind="song" starred={song.starred} size={18} />
 						
 					</span>
+					{#if page.data.backlogging}
+						<span class="round"><BacklogButton id={song.id} kind="song" backlogged={song.backlogged} size={14} /></span>
+					{/if}
 					<span class="round">
 						<BlacklistButton id={song.id} kind="song" blacklisted={song.blacklisted} size={14} />
 					</span>

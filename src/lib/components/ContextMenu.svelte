@@ -17,6 +17,7 @@
 	import { contextMenu } from '#lib/client/context-menu.svelte.ts';
 	import { isStarred, setStarred } from '#lib/client/favourites.svelte.ts';
 	import { isBlacklisted, setBlacklisted, type BlacklistKind } from '#lib/client/blacklist.svelte.ts';
+	import { isBacklogged, setBacklogged } from '#lib/client/backlog.svelte.ts';
 	import { ratingOf, setRating } from '#lib/client/ratings.svelte.ts';
 	import { player } from '#lib/client/player.svelte.ts';
 	import { addSongsToPlaylist } from '#lib/client/playlists.svelte.ts';
@@ -54,6 +55,7 @@
 	let mix = $state<'idle' | 'busy' | 'empty' | 'failed'>('idle');
 	let favouriteState = $state<'idle' | 'busy' | 'failed'>('idle');
 	let blacklistState = $state<'idle' | 'busy' | 'failed'>('idle');
+	let backlogState = $state<'idle' | 'busy' | 'failed'>('idle');
 	let artistBlacklist = $state<{ id: string; blacklisted: boolean } | null>(null);
 	let artistBlacklistStatus = $state<'idle' | 'loading' | 'ready' | 'failed'>('idle');
 	let albumBlacklist = $state<{ id: string; blacklisted: boolean } | null>(null);
@@ -63,6 +65,7 @@
 	let mixTimer: ReturnType<typeof setTimeout> | undefined;
 	let favouriteTimer: ReturnType<typeof setTimeout> | undefined;
 	let blacklistTimer: ReturnType<typeof setTimeout> | undefined;
+	let backlogTimer: ReturnType<typeof setTimeout> | undefined;
 	const labelOf = (which: 'mix' | 'sound') =>
 		mixing !== which || mix === 'idle'
 			? which === 'sound'
@@ -103,10 +106,41 @@
 		clearTimeout(mixTimer);
 		clearTimeout(favouriteTimer);
 		clearTimeout(blacklistTimer);
+		clearTimeout(backlogTimer);
 		mix = 'idle';
 		favouriteState = 'idle';
 		blacklistState = 'idle';
+		backlogState = 'idle';
 	});
+
+	function backlogAction(kind: BlacklistKind, id: string, loaded: boolean): Item {
+		const active = isBacklogged(kind, id, loaded);
+		return {
+			kind: 'action',
+			label: backlogState === 'busy' ? 'Updating backlog…' : backlogState === 'failed'
+				? 'Could not update backlog'
+				: active ? `Remove ${kind} from backlog` : `Add ${kind} to backlog`,
+			icon: 'bookmark',
+			stays: true,
+			busy: backlogState === 'busy',
+			disabled: backlogState === 'busy',
+			run: async () => {
+				const openedOn = subject;
+				clearTimeout(backlogTimer);
+				backlogState = 'busy';
+				try {
+					await setBacklogged(kind, id, !active, active);
+					if (contextMenu.subject !== openedOn) return;
+					backlogState = 'idle';
+					contextMenu.close();
+				} catch {
+					if (contextMenu.subject !== openedOn) return;
+					backlogState = 'failed';
+					backlogTimer = setTimeout(() => (backlogState = 'idle'), 4000);
+				}
+			}
+		};
+	}
 
 	$effect(() => {
 		const id = subject?.kind === 'album' && page.data.blacklisting ? subject.album.artistId : null;
@@ -360,6 +394,7 @@
 						disabled: favouriteState === 'busy',
 						run: () => changeFavourite('song', song.id, starred)
 					},
+					...(page.data.backlogging ? [backlogAction('song', song.id, song.backlogged === true)] : []),
 					...(page.data.blacklisting
 						? [
 								{
@@ -423,6 +458,7 @@
 					run: () => changeBlacklist('artist', artist.id, blacklisted)
 				});
 			}
+			if (page.data.backlogging) list.push(backlogAction('artist', artist.id, artist.backlogged === true));
 			if (`/artists/${artist.id}` !== here) {
 				list.push({ kind: 'rule' }, { kind: 'link', label: 'Go to artist', icon: 'artist', href: `/artists/${artist.id}` });
 			}
@@ -468,6 +504,9 @@
 							run: () => changeFavourite('album', album.id, starred)
 						}
 					]),
+			...(page.data.backlogging && album.backlogged !== undefined
+				? [backlogAction('album', album.id, album.backlogged)]
+				: []),
 			...(page.data.blacklisting
 				? [
 						{

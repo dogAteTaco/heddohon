@@ -4,6 +4,7 @@
 	import FeaturedRelease from '#lib/components/FeaturedRelease.svelte';
 	import FavouriteButton from '#lib/components/FavouriteButton.svelte';
 	import BlacklistButton from '#lib/components/BlacklistButton.svelte';
+	import BacklogButton from '#lib/components/BacklogButton.svelte';
 	import { page } from '$app/state';
 	import MixButton from '#lib/components/MixButton.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -107,6 +108,9 @@
 					</button>
 					<MixButton of="artist" id={artist.id} />
 					<FavouriteButton id={artist.id} kind="artist" starred={artist.starred} size={20} labelled />
+					{#if page.data.backlogging}
+						<BacklogButton id={artist.id} kind="artist" backlogged={artist.backlogged} labelled />
+					{/if}
 					{#if page.data.blacklisting}
 						<BlacklistButton id={artist.id} kind="artist" blacklisted={artist.blacklisted} labelled />
 					{/if}

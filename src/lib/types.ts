@@ -64,6 +64,7 @@ export interface Song {
 	genre: string | null;
 	coverArt: string | null;
 	starred: boolean;
+	backlogged?: boolean;
 	/** Whether the music server blacklisted this track, where supported. */
 	blacklisted?: boolean;
 	/** Whether its album is blacklisted. */
@@ -119,6 +120,7 @@ export interface Album {
 	artist: string | null;
 	/** Whether the music server blacklisted this album, where supported. */
 	blacklisted?: boolean;
+	backlogged?: boolean;
 	year: number | null;
 	genre: string | null;
 	songCount: number | null;
@@ -159,6 +161,7 @@ export interface Artist {
 	starred: boolean;
 	/** Whether the music server blacklisted this artist, where supported. */
 	blacklisted?: boolean;
+	backlogged?: boolean;
 	/** Epoch millis it was starred, where the server reports it. */
 	starredAt: number | null;
 }

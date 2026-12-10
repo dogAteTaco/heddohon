@@ -14,6 +14,7 @@
 	import { together } from '#lib/client/together.svelte.ts';
 	import FavouriteButton from './FavouriteButton.svelte';
 	import BlacklistButton from './BlacklistButton.svelte';
+	import BacklogButton from './BacklogButton.svelte';
 	import Busy from './Busy.svelte';
 
 	let {
@@ -220,6 +221,11 @@
 					starred={artist?.starred ?? album?.starred ?? false}
 					size={18}
 				/>
+				{#if page.data.backlogging && artist}
+					<BacklogButton id={artist.id} kind="artist" backlogged={artist.backlogged} />
+				{:else if page.data.backlogging && album && album.backlogged !== undefined}
+					<BacklogButton id={album.id} kind="album" backlogged={album.backlogged} />
+				{/if}
 				{#if page.data.blacklisting}
 					{#if artist}
 						<BlacklistButton id={artist.id} kind="artist" blacklisted={artist.blacklisted} compact />

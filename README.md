@@ -62,6 +62,7 @@ Settings (`cd settings/security`), and `eq` sets the equaliser (`eq bass`).
 - Two-step sign-in with an authenticator app or passkeys, and single sign-on through an OpenID Connect provider (Authelia, Authentik, Keycloak, Pocket ID).
 - Desktop apps for Linux and Windows, and an experimental Android app (Android 14 and later).
 - Optional album version labels under Settings, Look; off by default.
+- Bookmark tracks, albums and artists in a backlog when the Subsonic server supports the backlog endpoints.
 - AI assistants that speak MCP, such as Claude Code.
 
 On the Radio page, add, change or remove a station image for everyone who can

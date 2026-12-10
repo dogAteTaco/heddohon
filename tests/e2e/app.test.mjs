@@ -1010,6 +1010,43 @@ describe('favourites', () => {
 	});
 });
 
+describe('backlog', () => {
+	test('writes each kind, lists the backlog, and invalidates the listing after removal', async () => {
+		try {
+			await asFreshAccount('backlog-listing', async (client) => {
+				for (const [id, kind, key] of [['s5a', 'song', 'id'], ['al6', 'album', 'albumId'], ['ar7', 'artist', 'artistId']]) {
+					const response = await client.json('/api/backlog', 'POST', { id, kind, backlogged: true });
+					assert.equal(response.status, 200);
+					assert.equal(subsonic.state.backlogCalls.at(-1)[key], id);
+					assert.equal(subsonic.state.backlogCalls.at(-1).method, 'backlog');
+				}
+				for (const [tab, text] of [['songs', /Song 5a/], ['albums', /Album 6/], ['artists', /Artist 0007/]]) {
+					const result = await client.page(`/backlog?tab=${tab}`);
+					assert.equal(result.response.status, 200);
+					assert.match(result.html, text);
+				}
+				assert.equal(subsonic.calls.get('getBacklog'), 1);
+				assert.equal((await client.json('/api/backlog', 'POST', { id: 's5a', kind: 'song', backlogged: true })).status, 200);
+				assert.equal(subsonic.state.backlogged.size, 3);
+				assert.equal((await client.json('/api/backlog', 'POST', { id: 's5a', kind: 'song', backlogged: false })).status, 200);
+				assert.equal(subsonic.state.backlogCalls.at(-1).method, 'unbacklog');
+				const result = await client.page('/backlog?tab=songs');
+				assert.doesNotMatch(result.html, /Song 5a/);
+				assert.equal(subsonic.calls.get('getBacklog'), 2);
+				for (const [id, kind, key] of [['al6', 'album', 'albumId'], ['ar7', 'artist', 'artistId']]) {
+					assert.equal((await client.json('/api/backlog', 'POST', { id, kind, backlogged: false })).status, 200);
+					assert.equal(subsonic.state.backlogCalls.at(-1)[key], id);
+					assert.equal(subsonic.state.backlogCalls.at(-1).method, 'unbacklog');
+				}
+				assert.equal((await client.json('/api/backlog', 'POST', { id: 's5a', kind: 'invalid', backlogged: true })).status, 400);
+			});
+		} finally {
+			subsonic.state.backlogged.clear();
+			subsonic.state.backlogCalls.length = 0;
+		}
+	});
+});
+
 describe('blacklists', () => {
 	test('the blacklist page uses the server listing operation instead of walking the library', async () => {
 		subsonic.calls.reset();

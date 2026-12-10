@@ -154,7 +154,8 @@ const BROWSING = new Set([
 	'getRandomSongs.view',
 	'getSongsByGenre.view',
 	'getStarred2.view',
-	'getBlacklisted.view'
+	'getBlacklisted.view',
+	'getBacklog.view'
 ]);
 
 async function call<T extends Record<string, unknown>>(
@@ -308,6 +309,7 @@ function toSong(raw: Record<string, any>): Song {
 		coverArt: raw.coverArt ? String(raw.coverArt) : null,
 		starred: Boolean(raw.starred),
 		blacklisted: raw.blacklisted === true,
+		backlogged: raw.backlogged === true,
 		starredAt: starredAt(raw.starred),
 		playCount: numberOrNull(raw.playCount),
 		rating: ratingOf(raw.userRating),
@@ -378,6 +380,7 @@ function fromNative(raw: Record<string, unknown>): Song {
 		coverArt: coverArtOf(raw, id, disc),
 		starred: raw.starred === true,
 		blacklisted: raw.blacklisted === true,
+		backlogged: raw.backlogged === true,
 		starredAt: starredAt(raw.starredAt),
 		playCount: numberOrNull(raw.playCount),
 		rating: ratingOf(raw.rating),
@@ -422,6 +425,7 @@ function toAlbum(raw: Record<string, any>): Album {
 		artistId: raw.artistId ? String(raw.artistId) : null,
 		artist: raw.artist ?? null,
 		blacklisted: raw.blacklisted === true,
+		backlogged: raw.backlogged === true,
 		year: yearOf(raw),
 		genre: raw.genre ?? null,
 		songCount: numberOrNull(raw.songCount),
@@ -444,6 +448,7 @@ function toArtist(raw: Record<string, any>): Artist {
 		coverArt: raw.coverArt ? String(raw.coverArt) : raw.artistImageUrl ? null : null,
 		starred: Boolean(raw.starred),
 		blacklisted: raw.blacklisted === true,
+		backlogged: raw.backlogged === true,
 		starredAt: starredAt(raw.starred)
 	};
 }
@@ -1093,6 +1098,16 @@ export const subsonicBackend: MediaBackend = {
 		};
 	},
 
+	async getBacklog(cred): Promise<SearchResults> {
+		const body = await call<{ backlog?: Record<string, any> }>(cred, 'getBacklog.view');
+		if (!body.backlog) throw new UpstreamError('Music server did not return its backlog', 502, 'protocol');
+		return {
+			albums: asArray(body.backlog.album as Record<string, any>[]).map((item) => ({ ...toAlbum(item), backlogged: true })),
+			artists: asArray(body.backlog.artist as Record<string, any>[]).map((item) => ({ ...toArtist(item), backlogged: true })),
+			songs: asArray(body.backlog.song as Record<string, any>[]).map((item) => ({ ...toSong(item), backlogged: true }))
+		};
+	},
+
 	async search(cred, query, limit): Promise<SearchResults> {
 		const body = await call<{ searchResult3?: Record<string, any> }>(cred, 'search3.view', {
 			query,
@@ -1134,6 +1149,11 @@ export const subsonicBackend: MediaBackend = {
 	async setBlacklisted(cred, id, kind, blacklisted) {
 		const key = kind === 'artist' ? 'artistId' : kind === 'album' ? 'albumId' : 'id';
 		await call(cred, blacklisted ? 'blacklist.view' : 'unblacklist.view', { [key]: id });
+	},
+
+	async setBacklogged(cred, id, kind, backlogged) {
+		const key = kind === 'artist' ? 'artistId' : kind === 'album' ? 'albumId' : 'id';
+		await call(cred, backlogged ? 'backlog.view' : 'unbacklog.view', { [key]: id });
 	},
 
 	async setRating(cred, id, rating) {

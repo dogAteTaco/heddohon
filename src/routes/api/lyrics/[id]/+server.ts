@@ -4,7 +4,7 @@ import { backendFor, UpstreamError } from '#lib/server/backends/index.ts';
 import { lrclibLyrics } from '#lib/server/lrclib.ts';
 import { refusedCredential } from '#lib/server/library.ts';
 
-export const GET: RequestHandler = async ({ locals, params }) => {
+export const GET: RequestHandler = async ({ locals, params, url }) => {
 	const session = locals.session;
 	if (!session) error(401, 'Not signed in');
 
@@ -16,19 +16,16 @@ export const GET: RequestHandler = async ({ locals, params }) => {
 		const [song] = await backend.getSongs(session.credential, [params.id]);
 		if (!song) error(404, 'Track not found');
 
+		const refresh = url.searchParams.get('refresh') === '1';
 		let lyrics = await backend.getLyrics(session.credential, song);
 		// The server's lyrics win when synced. Otherwise LRCLIB is asked, when on:
 		// its synced lyrics replace the server's plain ones, and its plain ones
 		// only fill a gap.
 		if (!lyrics?.synced) {
-			const fallback = await lrclibLyrics(song);
+			const fallback = await lrclibLyrics(song, refresh);
 			if (fallback && (fallback.synced || !lyrics)) lyrics = fallback;
 		}
-		return json(
-			{ lyrics },
-			// Lyrics rarely change, and the dialog is reopened constantly.
-			{ headers: { 'cache-control': 'private, max-age=3600' } }
-		);
+		return json({ lyrics }, { headers: { 'cache-control': 'private, no-store' } });
 	} catch (err) {
 		await refusedCredential(locals, err);
 		if (err instanceof UpstreamError) {

@@ -15,6 +15,7 @@
 	import { formatDuration } from '#lib/client/format.ts';
 	import { lyricsMarkup } from '#lib/lyrics-markup.ts';
 	import { prefersReducedMotion } from '#lib/client/sleeve-transition.svelte.ts';
+	import { onMount } from 'svelte';
 	import Icon from './Icon.svelte';
 
 	/**
@@ -25,6 +26,31 @@
 	let { onclose = null }: { onclose?: (() => void) | null } = $props();
 
 	let scroller = $state<HTMLElement | null>(null);
+	const SIZE_KEY = 'heddohon:lyrics-size';
+	const MIN_SIZE = 12;
+	const MAX_SIZE = 32;
+	let fontSize = $state(15);
+	let sizeWarning = $state(false);
+
+	onMount(() => {
+		try {
+			const saved = localStorage.getItem(SIZE_KEY);
+			const size = Number(saved);
+			if (saved !== null && Number.isInteger(size) && size >= MIN_SIZE && size <= MAX_SIZE) fontSize = size;
+		} catch {
+			sizeWarning = true;
+		}
+	});
+
+	function changeSize(delta: number) {
+		fontSize = Math.min(MAX_SIZE, Math.max(MIN_SIZE, fontSize + delta));
+		try {
+			localStorage.setItem(SIZE_KEY, String(fontSize));
+			sizeWarning = false;
+		} catch {
+			sizeWarning = true;
+		}
+	}
 	/** Cleared a few seconds after the reader stops touching the lyrics. */
 	let resumeTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -83,18 +109,28 @@
 	}
 </script>
 
-<div class="lyrics">
+<div class="lyrics" style:--lyrics-font-size="{fontSize / 16}rem">
 	<div class="head">
 		<span class="hh-eyebrow">Lyrics</span>
 		{#if !lyricsWindow.following}
 			<span class="hh-numeric hh-muted paused">following paused</span>
 		{/if}
+		<div class="controls" role="group" aria-label="Lyrics controls">
+			<button type="button" aria-label="Decrease lyrics size" title="Decrease lyrics size" disabled={fontSize <= MIN_SIZE} onclick={() => changeSize(-1)}>A-</button>
+			<button type="button" aria-label="Increase lyrics size" title="Increase lyrics size" disabled={fontSize >= MAX_SIZE} onclick={() => changeSize(1)}>A+</button>
+			<button type="button" aria-label="Refresh lyrics" title="Refresh lyrics" disabled={!song || lyricsWindow.loading} onclick={() => void lyricsWindow.load(song, true)}>
+				<Icon name="refresh" size={18} />
+			</button>
+		</div>
 		{#if onclose}
 			<button class="close" type="button" onclick={onclose} aria-label="Close the lyrics" title="Close the lyrics">
 				<Icon name="close" size={18} />
 			</button>
 		{/if}
 	</div>
+	{#if sizeWarning}
+		<p class="size-warning" role="status">Lyrics size could not be saved in this browser.</p>
+	{/if}
 
 	<!--
 		Focusable on purpose. A plain (unsynced) sheet has no focusable children,
@@ -160,11 +196,50 @@
 
 	.head {
 		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
+		align-items: center;
+		flex-wrap: wrap;
 		gap: var(--space-3);
 		padding-bottom: var(--space-2);
 		border-bottom: 1px solid var(--border-hairline);
+	}
+
+	.controls {
+		display: flex;
+		margin-left: auto;
+	}
+
+	.controls button {
+		display: grid;
+		place-items: center;
+		min-width: 2.75rem;
+		min-height: 2.75rem;
+		padding: 0;
+		border: 0;
+		border-radius: var(--r-sm);
+		background: none;
+		color: var(--text-muted);
+		font-size: 0.875rem;
+		cursor: pointer;
+	}
+
+	.controls button:hover:not(:disabled) {
+		color: var(--text-strong);
+	}
+
+	.controls button:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: -2px;
+	}
+
+	.controls button:disabled {
+		opacity: 0.4;
+		cursor: default;
+	}
+
+	.size-warning {
+		margin: 0;
+		color: var(--text-muted);
+		font-size: 0.75rem;
 	}
 
 	/* The close key ends the row: centred on the heading's line, its 44px touch
@@ -175,7 +250,7 @@
 		position: relative;
 		z-index: 4;
 		align-self: center;
-		margin: -0.75rem -0.625rem -0.75rem auto;
+		margin: -0.75rem -0.625rem -0.75rem 0;
 		width: 2.75rem;
 		height: 2.75rem;
 		display: grid;
@@ -232,7 +307,7 @@
 		padding: 0.25rem 0.4rem;
 		border-radius: var(--r-sm);
 		/* A column this narrow wants shorter lines than the old sheet's did. */
-		font-size: 0.9375rem;
+		font-size: var(--lyrics-font-size);
 		line-height: 1.5;
 		color: var(--text-muted);
 		transition:

@@ -3,26 +3,40 @@
  * per track: the view is opened and closed more often than the track changes.
  */
 import type { Lyrics, Song } from '#lib/types.ts';
+import { untrack } from 'svelte';
 
 const cache = new Map<string, Lyrics | null>();
 const MAX_CACHE_ENTRIES = 80;
+const requests = new Map<string, symbol>();
 
-async function fetchLyrics(songId: string): Promise<Lyrics | null> {
-	const cached = cache.get(songId);
-	if (cached !== undefined) return cached;
-
-	const response = await fetch(`/api/lyrics/${encodeURIComponent(songId)}`, {
-		headers: { accept: 'application/json' }
-	});
-	if (!response.ok) throw new Error(`Could not load lyrics (${response.status})`);
-
-	const payload = (await response.json()) as { lyrics: Lyrics | null };
-	if (cache.size >= MAX_CACHE_ENTRIES) {
-		const oldest = cache.keys().next().value;
-		if (oldest !== undefined) cache.delete(oldest);
+async function fetchLyrics(songId: string, refresh = false): Promise<Lyrics | null> {
+	if (refresh) cache.delete(songId);
+	else {
+		const cached = cache.get(songId);
+		if (cached !== undefined) return cached;
 	}
-	cache.set(songId, payload.lyrics);
-	return payload.lyrics;
+
+	const request = Symbol();
+	requests.set(songId, request);
+	try {
+		const response = await fetch(`/api/lyrics/${encodeURIComponent(songId)}${refresh ? '?refresh=1' : ''}`, {
+			headers: { accept: 'application/json' },
+			cache: 'no-store'
+		});
+		if (!response.ok) throw new Error(`Could not load lyrics (${response.status})`);
+
+		const payload = (await response.json()) as { lyrics: Lyrics | null };
+		if (requests.get(songId) === request) {
+			if (cache.size >= MAX_CACHE_ENTRIES) {
+				const oldest = cache.keys().next().value;
+				if (oldest !== undefined) cache.delete(oldest);
+			}
+			cache.set(songId, payload.lyrics);
+		}
+		return payload.lyrics;
+	} finally {
+		if (requests.get(songId) === request) requests.delete(songId);
+	}
 }
 
 class LyricsWindow {
@@ -37,6 +51,7 @@ class LyricsWindow {
 	 * drag the view back every few seconds.
 	 */
 	following = $state(true);
+	#requestId = 0;
 
 	toggle(song: Song | null) {
 		if (this.open) this.close();
@@ -53,30 +68,31 @@ class LyricsWindow {
 		this.open = false;
 	}
 
-	async load(song: Song | null) {
+	async load(song: Song | null, refresh = false) {
 		if (!song) {
+			this.#requestId += 1;
 			this.lyrics = null;
 			this.songId = null;
+			this.loading = false;
 			return;
 		}
-		if (this.songId === song.id && this.lyrics !== null) return;
+		if (!refresh && this.songId === song.id && (this.lyrics !== null || untrack(() => this.loading))) return;
 
-		// A new track starts at the top and is followed again.
+		const requestId = ++this.#requestId;
 		this.following = true;
+		if (this.songId !== song.id) this.lyrics = null;
 		this.songId = song.id;
 		this.loading = true;
 		this.error = null;
 		try {
-			const result = await fetchLyrics(song.id);
-			// A slower request for an earlier track must not overwrite the lyrics
-			// of the track now playing.
-			if (this.songId === song.id) this.lyrics = result;
+			const result = await fetchLyrics(song.id, refresh);
+			if (this.#requestId === requestId) this.lyrics = result;
 		} catch (err) {
-			if (this.songId === song.id) {
+			if (this.#requestId === requestId) {
 				this.error = err instanceof Error ? err.message : 'Could not load lyrics';
 			}
 		} finally {
-			if (this.songId === song.id) this.loading = false;
+			if (this.#requestId === requestId) this.loading = false;
 		}
 	}
 }

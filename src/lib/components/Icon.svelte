@@ -13,6 +13,7 @@
 		| 'shuffle'
 		| 'repeat'
 		| 'repeat-one'
+		| 'refresh'
 		| 'volume'
 		| 'volume-low'
 		| 'mute'
@@ -77,6 +78,7 @@
 		shuffle: 'M17 4l3 3-3 3M17 14l3 3-3 3M4 7h3.5l9 10H20M20 7h-3.5l-2 2.2M4 17h3.5l2-2.2',
 		repeat: 'M17 3l3 3-3 3M7 21l-3-3 3-3M20 6H8a4 4 0 0 0-4 4v1M4 18h12a4 4 0 0 0 4-4v-1',
 		'repeat-one': 'M17 3l3 3-3 3M7 21l-3-3 3-3M20 6H8a4 4 0 0 0-4 4v1M4 18h12a4 4 0 0 0 4-4v-1M12 10.5l1.5-1v4',
+		refresh: 'M20 7v5h-5M4 17v-5h5M5.5 9a7 7 0 0 1 11.6-2L20 12M4 12l2.9 5a7 7 0 0 0 11.6-2',
 		volume: 'M11 5.5 6.5 9H3.5v6h3L11 18.5v-13ZM15 9.5a3.5 3.5 0 0 1 0 5M17.8 7a7 7 0 0 1 0 10',
 		'volume-low': 'M11 5.5 6.5 9H3.5v6h3L11 18.5v-13ZM15 9.5a3.5 3.5 0 0 1 0 5',
 		mute: 'M11 5.5 6.5 9H3.5v6h3L11 18.5v-13ZM16 10l5 4M21 10l-5 4',

@@ -470,7 +470,7 @@
 	@media (max-width: 60rem) {
 		.party-player {
 			grid-template-rows: auto auto auto auto minmax(0, 1fr);
-			padding: var(--space-4);
+			padding: calc(var(--space-4) + 1.75rem) var(--space-4) var(--space-4);
 			--glass-base: 92%;
 		}
 

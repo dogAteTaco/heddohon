@@ -380,6 +380,43 @@ describe('the menu on a right click', () => {
 		}
 		assert.deepEqual(problems, []);
 	});
+
+	test('refreshes lyrics and remembers their size in this browser', async () => {
+		subsonic.state.audio = { type: 'audio/wav', body: silentWav(60) };
+		const { page, problems } = await watchedPage();
+		try {
+			await page.goto(app.url + '/albums/al2', { waitUntil: 'networkidle' });
+			await page.evaluate(() => localStorage.removeItem('heddohon:lyrics-size'));
+			await page.getByRole('button', { name: 'Play Song 2a', exact: true }).click();
+			await playing(page);
+			await page.locator('aside.panel button[aria-label="Lyrics"]').click();
+			await page.getByText('No lyrics for this track.').waitFor();
+
+			subsonic.state.lyrics.set('s2a', [{ start: 0, value: 'New sidecar line' }]);
+			await page.getByRole('button', { name: 'Refresh lyrics' }).click();
+			const line = page.locator('aside.panel .line', { hasText: 'New sidecar line' });
+			await line.waitFor();
+			const initial = await line.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+			await page.getByRole('button', { name: 'Increase lyrics size' }).click();
+			await page.getByRole('button', { name: 'Increase lyrics size' }).click();
+			await page.getByRole('button', { name: 'Decrease lyrics size' }).click();
+			assert.equal(await line.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)), initial + 1);
+			assert.equal(await page.evaluate(() => localStorage.getItem('heddohon:lyrics-size')), '16');
+
+			await page.reload({ waitUntil: 'networkidle' });
+			await page.getByRole('button', { name: 'Play Song 2a', exact: true }).click();
+			await playing(page);
+			await page.locator('aside.panel button[aria-label="Lyrics"]').click();
+			await line.waitFor();
+			assert.equal(await line.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)), initial + 1);
+		} finally {
+			await page.evaluate(() => localStorage.removeItem('heddohon:lyrics-size'));
+			subsonic.state.audio = null;
+			subsonic.state.lyrics.clear();
+			await page.close();
+		}
+		assert.deepEqual(problems, []);
+	});
 });
 
 describe('picking several songs', () => {

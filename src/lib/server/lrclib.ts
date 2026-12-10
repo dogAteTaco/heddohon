@@ -32,14 +32,14 @@ function remember(key: string, lyrics: Lyrics | null, ttl: number): void {
 }
 
 /** Lyrics for `song` from LRCLIB, or null when it is off, has none, or fails. */
-export async function lrclibLyrics(song: Song): Promise<Lyrics | null> {
+export async function lrclibLyrics(song: Song, refresh = false): Promise<Lyrics | null> {
 	const base = config().lrclibUrl;
 	if (!base || !song.artist || !song.title) return null;
 
 	const duration = Math.round(song.duration);
 	const key = [song.artist, song.title, song.album ?? '', duration].join('\u0000');
 	const cached = cache.get(key);
-	if (cached && cached.until > Date.now()) return cached.lyrics;
+	if (!refresh && cached && cached.until > Date.now()) return cached.lyrics;
 
 	const url = new URL(`${base}/api/get`);
 	url.searchParams.set('artist_name', song.artist);

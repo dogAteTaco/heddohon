@@ -322,6 +322,19 @@ CREATE TABLE IF NOT EXISTS profile_pages (
   updated_at    INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS wishlist (
+  id          TEXT PRIMARY KEY,
+  name        TEXT NOT NULL,
+  name_key    TEXT NOT NULL,
+  type        TEXT NOT NULL,
+  comment     TEXT NOT NULL,
+  url         TEXT NOT NULL,
+  created_at  INTEGER NOT NULL,
+  added_by    TEXT,
+  sort_key    TEXT,
+  UNIQUE (type, name_key)
+);
+
 -- Values the server keeps for itself, not for an account: whose cover fill is
 -- repeated daily (coverfill.ts) and, on PostgreSQL, whether the SQLite import
 -- has run.
@@ -361,7 +374,9 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
 	{ table: 'plays', column: 'device', type: 'TEXT' },
 	// Epoch millis: BIGINT, past PostgreSQL's 32-bit INTEGER. SQLite reads it as an integer.
 	{ table: 'shares', column: 'plays', type: 'BIGINT' },
-	{ table: 'shares', column: 'last_played_at', type: 'BIGINT' }
+	{ table: 'shares', column: 'last_played_at', type: 'BIGINT' },
+	{ table: 'wishlist', column: 'added_by', type: 'TEXT' },
+	{ table: 'wishlist', column: 'sort_key', type: 'TEXT' }
 ];
 
 /**
@@ -440,6 +455,7 @@ const COPIED_TABLES = {
 	passkeys: ['id', 'account_id', 'public_key', 'algorithm', 'sign_count', 'name', 'created_at', 'last_used_at'],
 	oidc_links: ['account_id', 'issuer', 'subject', 'created_at', 'last_used_at'],
 	profile_pages: ['account_id', 'bio', 'albums', 'listed', 'recent', 'top_artists', 'link_digest', 'link_made_at', 'updated_at'],
+	wishlist: ['id', 'name', 'name_key', 'type', 'comment', 'url', 'created_at', 'added_by', 'sort_key'],
 	meta: ['key', 'value']
 } as const;
 
@@ -674,6 +690,10 @@ async function migratePlaylistCovers(database: Store): Promise<void> {
 	});
 }
 
+async function migrateWishlist(database: Store): Promise<void> {
+	await database.run("UPDATE wishlist SET sort_key = CAST(created_at AS TEXT) || '-' || id WHERE sort_key IS NULL");
+}
+
 async function open(): Promise<Store> {
 	const cfg = config();
 	const database = cfg.database;
@@ -683,6 +703,7 @@ async function open(): Promise<Store> {
 		closeOpen = async () => void handle.close();
 		const database = new SqliteStore(handle);
 		await migratePlaylistCovers(database);
+		await migrateWishlist(database);
 		return database;
 	}
 
@@ -726,6 +747,7 @@ async function open(): Promise<Store> {
 	await pool.query(LATER_INDEXES);
 	if (database.importSqlite) await importFromSqlite(pool);
 	await migratePlaylistCovers(new PostgresStore(pool));
+	await migrateWishlist(new PostgresStore(pool));
 	log.info('database', { kind: 'postgres', at: database.label, schema: SCHEMA });
 
 	// Without TLS the session and share digests, sealed credentials, settings

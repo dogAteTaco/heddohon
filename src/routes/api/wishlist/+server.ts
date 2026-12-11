@@ -12,6 +12,12 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 	}
 	const type = values.type ?? 'unassigned';
 	if (typeof type !== 'string' || !WISHLIST_TYPES.includes(type as WishlistType)) error(400, 'Invalid type');
+	if (values.artist !== undefined && (typeof values.artist !== 'string' || values.artist.length > 200)) {
+		error(400, 'Artist must be at most 200 characters');
+	}
+	if (typeof values.artist === 'string' && values.artist.trim() && type !== 'album' && type !== 'track') {
+		error(400, 'Artist can only be set for albums and tracks');
+	}
 	if (values.comment !== undefined && (typeof values.comment !== 'string' || values.comment.length > 2000)) {
 		error(400, 'Comment must be at most 2000 characters');
 	}
@@ -33,9 +39,10 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		type: type as WishlistType,
 		comment: typeof values.comment === 'string' ? values.comment.trim() : '',
 		url,
-		added_by: locals.session.account.username
+		added_by: locals.session.account.username,
+		artist: typeof values.artist === 'string' ? values.artist.trim() || null : null
 	});
-	if (!added) error(409, 'An item with this name and type is already on the wishlist');
+	if (!added) error(409, 'An item with this name, type and artist is already on the wishlist');
 	return json({ added: true }, { status: 201 });
 };
 

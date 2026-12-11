@@ -12,11 +12,12 @@ export interface WishlistItem {
 	url: string;
 	created_at: number;
 	added_by: string | null;
+	artist: string | null;
 }
 
 export async function listWishlist(): Promise<WishlistItem[]> {
 	return (await store()).all<WishlistItem>(
-		'SELECT id, name, type, comment, url, created_at, added_by FROM wishlist ORDER BY sort_key, id'
+		'SELECT id, name, type, comment, url, created_at, added_by, artist FROM wishlist ORDER BY sort_key, id'
 	);
 }
 
@@ -25,10 +26,11 @@ export async function addWishlistItem(item: Omit<WishlistItem, 'id' | 'created_a
 	const created = Date.now();
 	const database = await store();
 	const result = await database.exclusive('wishlist-priority', (db) => db.run(
-		`INSERT INTO wishlist (id, name, name_key, type, comment, url, created_at, added_by, sort_key)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (type, name_key) DO NOTHING`,
-		id, item.name, item.name.normalize('NFKC').toLowerCase(), item.type,
-		item.comment, item.url, created, item.added_by, `${created}-${id}`
+		`INSERT INTO wishlist (id, name, name_key, type, comment, url, created_at, added_by, sort_key, artist, normalized_name, normalized_artist)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+		id, item.name, id, item.type, item.comment, item.url, created, item.added_by,
+		`${created}-${id}`, item.artist, item.name.normalize('NFKC').toLowerCase(),
+		(item.artist ?? '').normalize('NFKC').toLowerCase()
 	));
 	return result.changes === 1;
 }

@@ -332,6 +332,9 @@ CREATE TABLE IF NOT EXISTS wishlist (
   created_at  INTEGER NOT NULL,
   added_by    TEXT,
   sort_key    TEXT,
+  artist      TEXT,
+  normalized_name   TEXT,
+  normalized_artist TEXT,
   UNIQUE (type, name_key)
 );
 
@@ -376,7 +379,10 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
 	{ table: 'shares', column: 'plays', type: 'BIGINT' },
 	{ table: 'shares', column: 'last_played_at', type: 'BIGINT' },
 	{ table: 'wishlist', column: 'added_by', type: 'TEXT' },
-	{ table: 'wishlist', column: 'sort_key', type: 'TEXT' }
+	{ table: 'wishlist', column: 'sort_key', type: 'TEXT' },
+	{ table: 'wishlist', column: 'artist', type: 'TEXT' },
+	{ table: 'wishlist', column: 'normalized_name', type: 'TEXT' },
+	{ table: 'wishlist', column: 'normalized_artist', type: 'TEXT' }
 ];
 
 /**
@@ -387,6 +393,7 @@ const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
  */
 const LATER_INDEXES = `
 CREATE INDEX IF NOT EXISTS plays_album_idx ON plays(account_id, album_id, played_at);
+CREATE UNIQUE INDEX IF NOT EXISTS wishlist_identity_idx ON wishlist(type, normalized_name, normalized_artist);
 `;
 
 function addColumnsSqlite(instance: Database.Database) {
@@ -455,7 +462,7 @@ const COPIED_TABLES = {
 	passkeys: ['id', 'account_id', 'public_key', 'algorithm', 'sign_count', 'name', 'created_at', 'last_used_at'],
 	oidc_links: ['account_id', 'issuer', 'subject', 'created_at', 'last_used_at'],
 	profile_pages: ['account_id', 'bio', 'albums', 'listed', 'recent', 'top_artists', 'link_digest', 'link_made_at', 'updated_at'],
-	wishlist: ['id', 'name', 'name_key', 'type', 'comment', 'url', 'created_at', 'added_by', 'sort_key'],
+	wishlist: ['id', 'name', 'name_key', 'type', 'comment', 'url', 'created_at', 'added_by', 'sort_key', 'artist', 'normalized_name', 'normalized_artist'],
 	meta: ['key', 'value']
 } as const;
 
@@ -692,6 +699,16 @@ async function migratePlaylistCovers(database: Store): Promise<void> {
 
 async function migrateWishlist(database: Store): Promise<void> {
 	await database.run("UPDATE wishlist SET sort_key = CAST(created_at AS TEXT) || '-' || id WHERE sort_key IS NULL");
+	const rows = await database.all<{ id: string; name: string; type: string; artist: string | null }>(
+		'SELECT id, name, type, artist FROM wishlist WHERE normalized_name IS NULL OR normalized_artist IS NULL'
+	);
+	for (const row of rows) {
+		const artist = row.type === 'album' || row.type === 'track' ? (row.artist ?? '') : '';
+		await database.run(
+			'UPDATE wishlist SET normalized_name = ?, normalized_artist = ? WHERE id = ?',
+			row.name.trim().normalize('NFKC').toLowerCase(), artist.trim().normalize('NFKC').toLowerCase(), row.id
+		);
+	}
 }
 
 async function open(): Promise<Store> {

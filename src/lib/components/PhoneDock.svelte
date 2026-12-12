@@ -41,7 +41,7 @@
 	];
 	const PARTY_TABS = [
 		{ href: '/', label: 'Home', icon: 'home' as const, pattern: /^\/$/ },
-		{ href: '/library', label: 'Library', icon: 'library' as const, pattern: /^\/(library|albums|artists|genres)(\/|$)/ },
+		{ href: '/library', label: 'Library', icon: 'library' as const, pattern: /^\/(library|albums|artists|genres|favourites|history|stats|wishlist|backlog|blacklisted)(\/|$)/ },
 		{ href: '/search', label: 'Search', icon: 'search' as const, pattern: /^\/search(\/|$)/ }
 	];
 	const TABS = $derived(party ? PARTY_TABS : REGULAR_TABS);

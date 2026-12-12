@@ -378,6 +378,61 @@ describe('playback on another browser', () => {
 		assert.deepEqual([...viewerProblems, ...hostProblems], []);
 	});
 
+	test('a party member can reach personal lists on desktop and phone', async () => {
+		const { page: host, problems: hostProblems } = await signedInPage('seconduser', 'secondpass');
+		const { page: member, problems: memberProblems } = await signedInPage();
+		const origin = { origin: remoteApp.url };
+		const request = member.context().request;
+		const keys = ['showHistoryInMenu', 'showFavoritesInMenu', 'showBacklogInMenu', 'showBlacklistedInMenu'];
+		const initial = await (await request.get(`${remoteApp.url}/api/settings`)).json();
+		const previous = Object.fromEntries(keys.map((key) => [key, initial[key]]));
+		let started = false;
+		try {
+			await request.patch(`${remoteApp.url}/api/settings`, {
+				data: Object.fromEntries(keys.map((key) => [key, true])),
+				headers: origin
+			});
+			const response = await host.context().request.post(`${remoteApp.url}/api/together`, { headers: origin });
+			assert.equal(response.status(), 200);
+			started = true;
+			await member.goto(`${remoteApp.url}/`, { waitUntil: 'load' });
+			await member.locator('nav.rail button.trigger.rail').click();
+			await member.getByRole('button', { name: 'Leave party' }).waitFor();
+
+			const rail = member.locator('nav.rail');
+			const paths = ['/history', '/favourites', '/wishlist', '/backlog', '/blacklisted'];
+			for (const path of paths) {
+				await rail.locator(`a[href="${path}"]`).click();
+				await member.waitForURL(`${remoteApp.url}${path}`);
+				assert.equal(await rail.locator(`a[href="${path}"]`).getAttribute('aria-current'), 'page');
+			}
+			await request.patch(`${remoteApp.url}/api/settings`, {
+				data: { showHistoryInMenu: false, showFavoritesInMenu: false, showBacklogInMenu: false, showBlacklistedInMenu: false },
+				headers: origin
+			});
+			await member.reload({ waitUntil: 'load' });
+			for (const path of ['/history', '/favourites', '/backlog', '/blacklisted']) {
+				assert.equal(await rail.locator(`a[href="${path}"]`).count(), 0);
+			}
+			assert.equal(await rail.locator('a[href="/wishlist"]').count(), 1);
+
+			await member.setViewportSize({ width: 390, height: 844 });
+			await member.goto(`${remoteApp.url}/library`, { waitUntil: 'load' });
+			const more = member.getByRole('navigation', { name: 'More', exact: true });
+			const dock = member.locator('nav.tabs');
+			for (const path of paths) {
+				await more.locator(`a[href="${path}"]`).click();
+				await member.waitForURL(`${remoteApp.url}${path}`);
+				assert.equal(await dock.locator('a[href="/library"]').getAttribute('aria-current'), 'page');
+				await member.goto(`${remoteApp.url}/library`, { waitUntil: 'load' });
+			}
+		} finally {
+			await request.patch(`${remoteApp.url}/api/settings`, { data: previous, headers: origin });
+			if (started) await host.context().request.delete(`${remoteApp.url}/api/together`, { headers: origin });
+		}
+		assert.deepEqual([...hostProblems, ...memberProblems], []);
+	});
+
 	test('a second browser sees the first, pauses it, and takes its queue with "Play here"', async () => {
 		const { page: desktop, problems: desktopProblems } = await signedInPage();
 		const { page: phone, problems: phoneProblems } = await signedInPage();

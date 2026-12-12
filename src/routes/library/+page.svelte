@@ -28,8 +28,10 @@
 
 	const MORE = $derived([
 		{ href: '/history', label: 'Recently played', icon: 'history' as const },
+		...(data.party ? [{ href: '/favourites', label: 'Favourites', icon: 'heart' as const }] : []),
 		{ href: '/wishlist', label: 'Wishlist', icon: 'plus' as const },
 		...(data.backlogging ? [{ href: '/backlog', label: 'Backlog', icon: 'bookmark' as const }] : []),
+		...(data.party && data.blacklisting ? [{ href: '/blacklisted', label: 'Blacklisted', icon: 'ban' as const }] : []),
 		...(data.profiles ? [{ href: '/people', label: 'People', icon: 'people' as const }] : []),
 		{ href: '/stats', label: 'Your listening', icon: 'history' as const },
 		{ href: '/screen', label: 'Living-room screen', icon: 'screen' as const },

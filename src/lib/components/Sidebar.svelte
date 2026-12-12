@@ -28,7 +28,12 @@
 					{ href: '/search', label: 'Search', icon: 'search' as const, exact: false },
 					...(page.data.settings.showAlbumsInMenu ? [{ href: '/albums', label: 'Albums', icon: 'album' as const, exact: false }] : []),
 					...(page.data.settings.showArtistsInMenu ? [{ href: '/artists', label: 'Artists', icon: 'artist' as const, exact: false }] : []),
-					...(page.data.settings.showGenresInMenu ? [{ href: '/genres', label: 'Genres', icon: 'genre' as const, exact: false }] : [])
+					...(page.data.settings.showGenresInMenu ? [{ href: '/genres', label: 'Genres', icon: 'genre' as const, exact: false }] : []),
+					...(page.data.settings.showHistoryInMenu ? [{ href: '/history', label: 'History', icon: 'history' as const, exact: false, also: '/stats' }] : []),
+					...(page.data.settings.showFavoritesInMenu ? [{ href: '/favourites', label: 'Favourites', icon: 'heart' as const, exact: false }] : []),
+					{ href: '/wishlist', label: 'Wishlist', icon: 'plus' as const, exact: false },
+					...(page.data.settings.showBacklogInMenu && page.data.backlogging ? [{ href: '/backlog', label: 'Backlog', icon: 'bookmark' as const, exact: false }] : []),
+					...(page.data.settings.showBlacklistedInMenu && page.data.blacklisting ? [{ href: '/blacklisted', label: 'Blacklisted', icon: 'ban' as const, exact: false }] : [])
 				]
 			: [
 					{ href: '/', label: 'Home', icon: 'home' as const, exact: true },

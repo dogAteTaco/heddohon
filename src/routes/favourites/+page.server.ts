@@ -1,7 +1,7 @@
 import type { PageServerLoad } from './$types';
 import { library, libraryContext } from '#lib/server/library.ts';
 import { listingHeld, remembered } from '#lib/server/listings.ts';
-import { paginate, readPageNumber } from '#lib/server/paging.ts';
+import { newSeed, paginate, readPageNumber, readSeed, shuffled } from '#lib/server/paging.ts';
 import type { Album, Artist, SearchResults, Song } from '#lib/types.ts';
 
 const TABS = ['songs', 'albums', 'artists'] as const;
@@ -68,34 +68,6 @@ const ARTIST_ORDER: Partial<Record<FavouriteSort, Compare<Artist>>> = {
 	alphabetical: (a, b) => byText(a.name, b.name),
 	mostAlbums: (a, b) => byNumberDescending(a.albumCount, b.albumCount)
 };
-
-/**
- * Where an item falls in the shuffle for `seed`: FNV-1a over the seed and the
- * id. The seed travels in the URL, so page two continues page one's order. A
- * star added or removed moves no other item.
- */
-function shufflePosition(seed: number, id: string): number {
-	let hash = 0x811c9dc5 ^ seed;
-	for (let i = 0; i < id.length; i++) {
-		hash ^= id.charCodeAt(i);
-		hash = Math.imul(hash, 0x01000193);
-	}
-	return hash >>> 0;
-}
-
-function shuffled<T extends { id: string }>(seed: number): Compare<T> {
-	return (a, b) => shufflePosition(seed, a.id) - shufflePosition(seed, b.id);
-}
-
-/** The shuffle seed from the URL, or null when it is missing or not one. */
-function readSeed(params: URLSearchParams): number | null {
-	const raw = params.get('seed');
-	if (raw === null || !/^\d{1,10}$/.test(raw)) return null;
-	const seed = Number(raw);
-	return seed <= 0xffffffff ? seed : null;
-}
-
-const newSeed = () => Math.floor(Math.random() * 0x100000000);
 
 /**
  * A sorted copy. The listing is shared by every request inside its 30 seconds

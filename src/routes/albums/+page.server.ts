@@ -1,7 +1,8 @@
 import type { PageServerLoad } from './$types';
 import { library } from '#lib/server/library.ts';
-import { albumsWithoutBlacklist, randomAlbums } from '#lib/server/blacklist.ts';
-import type { AlbumSort } from '#lib/types.ts';
+import { blacklistedArtistIds, excludingBlacklistedAlbums } from '#lib/server/blacklist.ts';
+import { newSeed, paginate, readPageNumber, readSeed, shuffled } from '#lib/server/paging.ts';
+import type { Album, AlbumSort } from '#lib/types.ts';
 
 const SORTS: AlbumSort[] = [
 	'recentlyAdded',
@@ -22,24 +23,40 @@ export const load: PageServerLoad = async (event) => {
 		? (requested as AlbumSort)
 		: ((event.locals.settings?.defaultAlbumSort as AlbumSort) ?? 'recentlyAdded');
 
-	const page = Math.max(1, Number(event.url.searchParams.get('page')) || 1);
-	const offset = (page - 1) * PAGE_SIZE;
+	const page = readPageNumber(event.url.searchParams);
+	const seed = sort === 'random' ? (readSeed(event.url.searchParams) ?? newSeed()) : null;
+	const reshuffleSeed = newSeed();
 
-	// One extra row says whether a next page exists. Subsonic has no count query.
+	// Subsonic does not provide a count for album lists, so read the selected
+	// listing before filtering and slicing it.
 	const albums = await library(event, (ctx) => {
-		if (sort === 'random') return randomAlbums(ctx, PAGE_SIZE + 1, offset);
-		const fetchPage = (pageOffset: number, limit: number) =>
-			ctx.backend.getAlbums(ctx.credential, { sort, limit, offset: pageOffset });
-		return event.locals.settings?.hideBlacklisted === true && ctx.backend.setBlacklisted
-			? albumsWithoutBlacklist(ctx, fetchPage, offset, PAGE_SIZE + 1)
-			: fetchPage(offset, PAGE_SIZE + 1);
+		return (async () => {
+			const all: Album[] = [];
+			const seen = new Set<string>();
+			const batchSize = 500;
+			const sourceSort = sort === 'random' ? 'alphabetical' : sort;
+			for (let offset = 0; ; offset += batchSize) {
+				const batch = await ctx.backend.getAlbums(ctx.credential, { sort: sourceSort, limit: batchSize, offset });
+				let added = 0;
+				for (const album of batch) {
+					if (seen.has(album.id)) continue;
+					seen.add(album.id);
+					all.push(album);
+					added++;
+				}
+				if (batch.length < batchSize || added === 0) break;
+			}
+			const hide = (sort === 'random' || event.locals.settings?.hideBlacklisted === true) && ctx.backend.setBlacklisted;
+			const visible = hide ? excludingBlacklistedAlbums(all, await blacklistedArtistIds(ctx)) : all;
+			return seed === null ? visible : visible.sort(shuffled<Album>(seed));
+		})();
 	});
 
 	return {
-		albums: albums.slice(0, PAGE_SIZE),
-		hasMore: albums.length > PAGE_SIZE,
-		page,
+		albums: paginate(albums, page, PAGE_SIZE),
 		sort,
-		sorts: SORTS
+		sorts: SORTS,
+		seed,
+		reshuffleSeed
 	};
 };

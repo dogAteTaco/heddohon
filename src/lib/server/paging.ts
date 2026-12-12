@@ -21,6 +21,29 @@ export function readPageNumber(params: URLSearchParams, key = 'page'): number {
 	return Number.isFinite(raw) && raw > 0 ? raw : 1;
 }
 
+/** A seed in the URL keeps shuffled listings in the same order across pages. */
+export function readSeed(params: URLSearchParams): number | null {
+	const raw = params.get('seed');
+	if (raw === null || !/^\d{1,10}$/.test(raw)) return null;
+	const seed = Number(raw);
+	return seed <= 0xffffffff ? seed : null;
+}
+
+export const newSeed = () => Math.floor(Math.random() * 0x100000000);
+
+function shufflePosition(seed: number, id: string): number {
+	let hash = 0x811c9dc5 ^ seed;
+	for (let i = 0; i < id.length; i++) {
+		hash ^= id.charCodeAt(i);
+		hash = Math.imul(hash, 0x01000193);
+	}
+	return hash >>> 0;
+}
+
+export function shuffled<T extends { id: string }>(seed: number): (a: T, b: T) => number {
+	return (a, b) => shufflePosition(seed, a.id) - shufflePosition(seed, b.id);
+}
+
 export function paginate<T>(items: readonly T[], page: number, size = PAGE_SIZE): Page<T> {
 	const total = items.length;
 	const pageCount = Math.max(1, Math.ceil(total / size));

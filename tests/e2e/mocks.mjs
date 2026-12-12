@@ -112,6 +112,7 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 		]),
 		blacklisted: new Set(),
 		blacklistCalls: [],
+		albumListCount: Math.min(12, artistCount),
 		backlogged: new Set(),
 		backlogCalls: [],
 		/**
@@ -783,7 +784,7 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 			case 'getAlbumList2': {
 				const size = Number(p.get('size') ?? 10);
 				const offset = Number(p.get('offset') ?? 0);
-				const albums = Array.from({ length: Math.min(12, artistCount) }, (_, i) => album(i)).filter((_, i) => inFolders(i));
+				const albums = Array.from({ length: state.albumListCount }, (_, i) => album(i)).filter((_, i) => inFolders(i));
 				return send(ok({ albumList2: { album: albums.slice(offset, offset + size) } }));
 			}
 			case 'getInternetRadioStations':

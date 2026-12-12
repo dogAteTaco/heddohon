@@ -1048,6 +1048,43 @@ describe('backlog', () => {
 });
 
 describe('blacklists', () => {
+	test('album pages fill after blacklist filtering and show the filtered page count', async () => {
+		const albumIds = (html) => [...new Set([...html.matchAll(/href="\/albums\/(al\d+)"/g)].map((match) => match[1]))];
+		subsonic.state.albumListCount = 625;
+		for (const id of ['al0', 'al1', 'ar2']) subsonic.state.blacklisted.add(id);
+		try {
+			await asFreshAccount('album-pagination', async (client) => {
+				assert.equal((await client.json('/api/settings', 'PUT', { hideBlacklisted: true })).status, 200);
+				const first = await client.page('/albums?sort=alphabetical');
+				const second = await client.page('/albums?sort=alphabetical&page=2');
+				const last = await client.page('/albums?sort=alphabetical&page=99');
+				assert.equal(first.response.status, 200, explain('albums failed'));
+				assert.equal(albumIds(first.html).length, 60);
+				assert.equal(albumIds(second.html).length, 60);
+				assert.ok(albumIds(first.html).every((id) => !['al0', 'al1', 'al2'].includes(id)));
+				assert.equal(albumIds(first.html).filter((id) => albumIds(second.html).includes(id)).length, 0);
+				assert.match(first.html, /Page 1 of 11/);
+				assert.match(last.html, /Page 11 of 11/);
+				assert.equal(albumIds(last.html).length, 22);
+
+				const randomFirst = await client.page('/albums?sort=random&seed=123');
+				const randomSecond = await client.page('/albums?sort=random&seed=123&page=2');
+				assert.equal(albumIds(randomFirst.html).length, 60);
+				assert.equal(albumIds(randomSecond.html).length, 60);
+				assert.equal(albumIds(randomFirst.html).filter((id) => albumIds(randomSecond.html).includes(id)).length, 0);
+				assert.match(randomFirst.html, /Page 1 of 11/);
+				assert.match(randomFirst.html, /seed=123/);
+
+				assert.equal((await client.json('/api/settings', 'PUT', { hideBlacklisted: false })).status, 200);
+				const unfiltered = await client.page('/albums?sort=alphabetical');
+				assert.ok(albumIds(unfiltered.html).includes('al0'));
+			});
+		} finally {
+			subsonic.state.albumListCount = 12;
+			subsonic.state.blacklisted.clear();
+		}
+	});
+
 	test('the blacklist page uses the server listing operation instead of walking the library', async () => {
 		subsonic.calls.reset();
 		for (const id of ['s5a', 'al6', 'ar7']) subsonic.state.blacklisted.add(id);

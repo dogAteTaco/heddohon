@@ -26,6 +26,8 @@
 	function sortHref(sort: AlbumSort): string {
 		const params = new URLSearchParams(pageState.url.search);
 		params.set('sort', sort);
+		if (sort === 'random') params.set('seed', String(data.reshuffleSeed));
+		else params.delete('seed');
 		// A new ordering starts at the top: the old page number is a place in a
 		// different list.
 		params.delete('page');
@@ -36,6 +38,7 @@
 		const params = new URLSearchParams(pageState.url.search);
 		params.set('page', String(target));
 		params.set('sort', data.sort);
+		if (data.seed !== null) params.set('seed', String(data.seed));
 		return `/albums?${params}`;
 	}
 </script>
@@ -63,9 +66,9 @@
 		/>
 	</header>
 
-	{#if data.albums.length > 0}
+	{#if data.albums.items.length > 0}
 		<MediaGrid density={data.settings.gridSize}>
-			{#each data.albums as album (album.id)}
+			{#each data.albums.items as album (album.id)}
 				<MediaCard
 					href="/albums/{album.id}"
 					title={albumTitle(album, data.settings.showAlbumVersion)}
@@ -79,11 +82,10 @@
 		</MediaGrid>
 
 		<Pager
-			page={data.page}
-			hasPrevious={data.page > 1}
-			hasNext={data.hasMore}
+			{...data.albums}
 			href={pageHref}
 			label="Album pages"
+			noun="albums"
 		/>
 	{:else}
 		<p class="empty hh-muted">No albums matched this view</p>

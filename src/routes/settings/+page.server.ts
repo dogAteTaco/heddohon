@@ -438,7 +438,18 @@ export const actions: Actions = {
 			preloadNext: bool('preloadNext'),
 			transcode: bool('transcode'),
 			transcodeCodec: form.get('transcodeCodec'),
-			transcodeBitrateKbps: Number(form.get('transcodeBitrateKbps'))
+			transcodeBitrateKbps: Number(form.get('transcodeBitrateKbps')),
+			showAlbumsInMenu: bool('showAlbumsInMenu'),
+			showArtistsInMenu: bool('showArtistsInMenu'),
+			showPlaylistsInMenu: bool('showPlaylistsInMenu'),
+			showGenresInMenu: bool('showGenresInMenu'),
+			showFoldersInMenu: bool('showFoldersInMenu'),
+			showRadioInMenu: bool('showRadioInMenu'),
+			showHistoryInMenu: bool('showHistoryInMenu'),
+			showFavoritesInMenu: bool('showFavoritesInMenu'),
+			showBlacklistedInMenu: bool('showBlacklistedInMenu'),
+			showBacklogInMenu: bool('showBacklogInMenu'),
+			showPeopleInMenu: bool('showPeopleInMenu')
 		});
 
 		return { saved: true, settings };

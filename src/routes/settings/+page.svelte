@@ -956,7 +956,31 @@
 						/>
 					</label>
 
-					<label class="row">
+					
+
+					<label class="row switch">
+						<span class="label">Show quality badge</span>
+						<Switch name="showQualityBadge" bind:checked={settings.showQualityBadge} />
+					</label>
+
+					<!-- Terminal and Phosphor have no glass and no room behind it for a glow. -->
+					{#if settings.theme !== 'terminal' && settings.theme !== 'phosphor'}
+						<label class="row">
+							<span class="label">Background</span>
+							<Select label="Background" name="backdrop" bind:value={settings.backdrop} options={BACKDROPS} />
+						</label>
+						<label class="row">
+							<span class="label">Background motion</span>
+							<Select label="Background motion" name="aurora" bind:value={settings.aurora} options={AURORAS} />
+						</label>
+					{/if}
+				</section>
+
+				<section class="hh-card hh-glass group" id="install" hidden={shown !== 'appearance'}>
+				<div class="group-head">
+					<h2>Library customization</h2>
+				</div>	
+				<label class="row">
 						<span class="label">Grid density</span>
 						<Select label="Grid density" name="gridSize" bind:value={settings.gridSize} options={GRID_SIZES} />
 					</label>
@@ -985,25 +1009,7 @@
 					{:else if settings.hideBlacklisted}
 						<input type="hidden" name="hideBlacklisted" value="on" />
 					{/if}
-
-					<label class="row switch">
-						<span class="label">Show quality badge</span>
-						<Switch name="showQualityBadge" bind:checked={settings.showQualityBadge} />
-					</label>
-
-					<!-- Terminal and Phosphor have no glass and no room behind it for a glow. -->
-					{#if settings.theme !== 'terminal' && settings.theme !== 'phosphor'}
-						<label class="row">
-							<span class="label">Background</span>
-							<Select label="Background" name="backdrop" bind:value={settings.backdrop} options={BACKDROPS} />
-						</label>
-						<label class="row">
-							<span class="label">Background motion</span>
-							<Select label="Background motion" name="aurora" bind:value={settings.aurora} options={AURORAS} />
-						</label>
-					{/if}
-				</section>
-
+			</section>
 				<section class="hh-card hh-glass group" hidden={shown !== 'playback'}>
 					<div class="group-head">
 						<h2>Playback</h2>
@@ -1092,6 +1098,55 @@
 					</label>
 				</section>
 
+				<section class="hh-card hh-glass group" hidden={shown !== 'appearance'}>
+					<div class="group-head">
+						<h2>Menu customization</h2>
+					</div>
+					<label class="row switch">
+						<span class="label">Show albums</span>
+						<Switch name="showAlbumsInMenu" bind:checked={settings.showAlbumsInMenu} />
+					</label>
+					<label class="row switch">
+						<span class="label">Show artists</span>
+						<Switch name="showArtistsInMenu" bind:checked={settings.showArtistsInMenu} />
+					</label>
+					<label class="row switch">
+						<span class="label">Show playlists</span>
+						<Switch name="showPlaylistsInMenu" bind:checked={settings.showPlaylistsInMenu} />
+					</label>
+					<label class="row switch">
+						<span class="label">Show genres</span>
+						<Switch name="showGenresInMenu" bind:checked={settings.showGenresInMenu} />
+					</label>
+					<label class="row switch">
+						<span class="label">Show folders</span>
+						<Switch name="showFoldersInMenu" bind:checked={settings.showFoldersInMenu} />
+					</label>
+					<label class="row switch">
+						<span class="label">Show radio</span>
+						<Switch name="showRadioInMenu" bind:checked={settings.showRadioInMenu} />
+					</label>
+					<label class="row switch">
+						<span class="label">Show history</span>
+						<Switch name="showHistoryInMenu" bind:checked={settings.showHistoryInMenu} />
+					</label>
+					<label class="row switch">
+						<span class="label">Show favorites</span>
+						<Switch name="showFavoritesInMenu" bind:checked={settings.showFavoritesInMenu} />
+					</label>
+					<label class="row switch">
+						<span class="label">Show blacklisted</span>
+						<Switch name="showBlacklistedInMenu" bind:checked={settings.showBlacklistedInMenu} />
+					</label>
+					<label class="row switch">
+						<span class="label">Show backlog</span>
+						<Switch name="showBacklogInMenu" bind:checked={settings.showBacklogInMenu} />
+					</label>
+					<label class="row switch">
+						<span class="label">Show people</span>
+						<Switch name="showPeopleInMenu" bind:checked={settings.showPeopleInMenu} />
+					</label>
+				</section>
 			</form>
 
 			<!--
@@ -1277,7 +1332,7 @@
 					<p class="hh-muted note-inline">This browser does not install web apps.</p>
 				{/if}
 			</section>
-
+			
 			<section class="hh-card hh-glass group" hidden={shown !== 'account'}>
 				<div class="group-head">
 					<h2>Session &amp; security</h2>

@@ -33,6 +33,63 @@ test('album version display is saved from Appearance', async () => {
 	assert.deepEqual(problems, []);
 });
 
+test('menu switches save independently and control the sidebar', async () => {
+	const items = [
+		['albums', 'Albums', '/albums'],
+		['artists', 'Artists', '/artists'],
+		['playlists', 'Playlists', '/playlists'],
+		['genres', 'Genres', '/genres'],
+		['folders', 'Folders', '/folders'],
+		['radio', 'Radio', '/radio'],
+		['history', 'History', '/history'],
+		['favorites', 'Favorites', '/favourites'],
+		['blacklisted', 'Blacklisted', '/blacklisted'],
+		['backlog', 'Backlog', '/backlog'],
+		['people', 'People', '/people']
+	];
+	const keys = items.map(([, key]) => `show${key}InMenu`);
+	const defaults = Object.fromEntries(keys.map((key) => [key, true]));
+	const patch = (data) => context.request.patch(`${app.url}/api/settings`, { data, headers: { origin: app.url } });
+	const { page, problems } = await watchedPage();
+	try {
+		const initial = await (await context.request.get(`${app.url}/api/settings`)).json();
+		for (const key of keys) assert.equal(initial[key], true);
+		await page.goto(`${app.url}/settings`);
+		const nav = page.getByRole('navigation', { name: 'Primary', exact: true });
+		const enabled = new Map();
+		for (const [, key, href] of items) enabled.set(key, await nav.locator(`a[href="${href}"]`).count() === 1);
+		for (const key of ['Albums', 'Artists', 'Playlists', 'Genres', 'History', 'Favorites']) {
+			assert.equal(enabled.get(key), true);
+		}
+		assert.equal(await nav.locator('a[href="/wishlist"]').count(), 1);
+
+		for (const [label, key, href] of items) {
+			await autosaved(page, () => page.getByRole('switch', { name: `Show ${label}`, exact: true }).click());
+			const saved = await (await context.request.get(`${app.url}/api/settings`)).json();
+			assert.equal(saved[`show${key}InMenu`], false);
+			assert.equal(await nav.locator(`a[href="${href}"]`).count(), 0);
+		}
+		await page.reload();
+		for (const [label, key, href] of items) {
+			const toggle = page.getByRole('switch', { name: `Show ${label}`, exact: true });
+			assert.equal(await toggle.getAttribute('aria-checked'), 'false');
+			await autosaved(page, () => toggle.click());
+			const saved = await (await context.request.get(`${app.url}/api/settings`)).json();
+			assert.equal(saved[`show${key}InMenu`], true);
+			assert.equal(await nav.locator(`a[href="${href}"]`).count(), enabled.get(key) ? 1 : 0);
+		}
+		await page.reload();
+		for (const [label] of items) {
+			assert.equal(await page.getByRole('switch', { name: `Show ${label}`, exact: true }).getAttribute('aria-checked'), 'true');
+		}
+		assert.equal(await nav.locator('a[href="/wishlist"]').count(), 1);
+	} finally {
+		await patch(defaults);
+		await page.close();
+	}
+	assert.deepEqual(problems, []);
+});
+
 describe('linking scrobblers from Settings', () => {
 	test('ListenBrainz by token, and Last.fm through last.fm and back', async () => {
 		const { page, problems } = await watchedPage();

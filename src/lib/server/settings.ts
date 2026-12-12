@@ -189,6 +189,17 @@ export interface UserSettings {
 	 * on every device. See `InstallCard.svelte`.
 	 */
 	installCardDismissed: boolean;
+	showAlbumsInMenu: boolean;
+	showArtistsInMenu: boolean;
+	showPlaylistsInMenu: boolean;
+	showGenresInMenu: boolean;
+	showFoldersInMenu: boolean;
+	showRadioInMenu: boolean;
+	showHistoryInMenu: boolean;
+	showFavoritesInMenu: boolean;
+	showBlacklistedInMenu: boolean;
+	showBacklogInMenu: boolean;
+	showPeopleInMenu: boolean;
 }
 
 /**
@@ -262,7 +273,18 @@ const DEFAULT_SETTINGS: UserSettings = {
 	transcode: false,
 	transcodeCodec: 'mp3',
 	transcodeBitrateKbps: 192,
-	installCardDismissed: false
+	installCardDismissed: false,
+	showAlbumsInMenu: true,
+	showArtistsInMenu: true,
+	showPlaylistsInMenu: true,
+	showGenresInMenu: true,
+	showFoldersInMenu: false,
+	showRadioInMenu: true,
+	showHistoryInMenu: true,
+	showFavoritesInMenu: true,
+	showBlacklistedInMenu: true,
+	showBacklogInMenu: true,
+	showPeopleInMenu: true
 };
 
 /**
@@ -385,7 +407,18 @@ function sanitizeSettings(input: unknown, base: UserSettings = defaultSettings()
 		)
 			? Number(raw.transcodeBitrateKbps)
 			: base.transcodeBitrateKbps,
-		installCardDismissed: flag('installCardDismissed')
+		installCardDismissed: flag('installCardDismissed'),
+		showAlbumsInMenu: flag('showAlbumsInMenu'),
+		showArtistsInMenu: flag('showArtistsInMenu'),
+		showPlaylistsInMenu: flag('showPlaylistsInMenu'),
+		showGenresInMenu: flag('showGenresInMenu'),
+		showFoldersInMenu: flag('showFoldersInMenu'),
+		showRadioInMenu: flag('showRadioInMenu'),
+		showHistoryInMenu: flag('showHistoryInMenu'),
+		showFavoritesInMenu: flag('showFavoritesInMenu'),
+		showBlacklistedInMenu: flag('showBlacklistedInMenu'),
+		showBacklogInMenu: flag('showBacklogInMenu'),
+		showPeopleInMenu: flag('showPeopleInMenu')
 	};
 }
 

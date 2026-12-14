@@ -28,10 +28,25 @@
 	const artist = $derived(data.artist);
 	let bioExpanded = $state(false);
 
+	let appearing = $state<Album[]>([]);
+	$effect(() => {
+		let live = true;
+		appearing = [];
+		void data.appearsOn.then((albums) => {
+			if (live) appearing = albums;
+		});
+		return () => {
+			live = false;
+		};
+	});
+
 	/** Albums newest first, with undated releases last rather than treated as year 0. */
-	const albums = $derived(
-		[...artist.albums].sort((a, b) => (b.year ?? -Infinity) - (a.year ?? -Infinity))
-	);
+	const albums = $derived.by(() => {
+		const appearances = new Set(appearing.map((album) => album.id));
+		return artist.albums
+			.filter((album) => !appearances.has(album.id))
+			.sort((a, b) => (b.year ?? -Infinity) - (a.year ?? -Infinity));
+	});
 
 	/** The years the releases span, where any are dated: "1998 to 2024". */
 	const span = $derived.by(() => {
@@ -57,22 +72,6 @@
 		)
 	);
 
-	/*
-	 * Albums by others the artist is on, once the loader's search has answered.
-	 * Held here and not awaited in the markup, so the shelf after it can be
-	 * numbered by whether this one is there.
-	 */
-	let appearing = $state<Album[]>([]);
-	$effect(() => {
-		let live = true;
-		appearing = [];
-		void data.appearsOn.then((albums) => {
-			if (live) appearing = albums;
-		});
-		return () => {
-			live = false;
-		};
-	});
 </script>
 
 <svelte:head>

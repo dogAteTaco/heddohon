@@ -278,6 +278,18 @@ function starredAt(value: unknown): number | null {
 	return Number.isFinite(parsed) ? parsed : null;
 }
 
+function featuredArtist(credit: unknown, artistName: string): boolean {
+	if (typeof credit !== 'string' || !artistName.trim()) return false;
+	const marker = /\b(?:feat(?:uring)?|ft)\.?\s+/i.exec(credit);
+	if (!marker) return false;
+	const name = artistName.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	const guest = new RegExp(
+		`(?:^|[,;&(\\[]\\s*|\\b(?:and|with)\\s+)${name}(?=$|\\s*[,;&+)\\]]|\\s+(?:and|with)\\s+)`,
+		'iu'
+	);
+	return guest.test(credit.slice(marker.index + marker[0].length).trim());
+}
+
 /** The listener's rating, 0 to 5. Navidrome leaves `userRating` out of an unrated item, so missing is 0. */
 function ratingOf(value: unknown): number {
 	const rating = numberOrNull(value) ?? 0;
@@ -811,9 +823,9 @@ export const subsonicBackend: MediaBackend = {
 	/**
 	 * Subsonic has no call for this, so it is a search for the artist's name,
 	 * kept to the songs the artist is on: by `artistId`, or by OpenSubsonic's
-	 * `artists`, which Navidrome fills with every artist of a track ("A feat.
-	 * B"). Each song's album is one entry. `albumArtists`, where sent, leaves
-	 * out the artist's own albums here. Elsewhere `details.ts` does.
+	 * `artists`, or an explicit featuring credit in the artist text. Each
+	 * song's album is one entry. `albumArtists`, where sent, leaves out the
+	 * artist's own albums here. Elsewhere `details.ts` does.
 	 *
 	 * The search also matches titles and returns at most 500 songs, so an
 	 * artist on more than 500 tracks can be missing an album.
@@ -829,7 +841,9 @@ export const subsonicBackend: MediaBackend = {
 		for (const raw of asArray(body.searchResult3?.song as Record<string, any>[])) {
 			const on =
 				String(raw.artistId ?? '') === artistId ||
-				asArray(raw.artists as Record<string, any>[]).some((entry) => String(entry?.id) === artistId);
+				asArray(raw.artists as Record<string, any>[]).some((entry) => String(entry?.id) === artistId) ||
+				featuredArtist(raw.displayArtist, artistName) ||
+				featuredArtist(raw.artist, artistName);
 			if (!on || !raw.albumId) continue;
 			const albumArtists = asArray(raw.albumArtists as Record<string, any>[]);
 			if (albumArtists.some((entry) => String(entry?.id) === artistId)) continue;

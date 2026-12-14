@@ -37,12 +37,14 @@ export function albumsByArtist({ backend, credential, accountId }: LibraryContex
 	return details.get({ accountId, credential }, `albums\u0000${id}`, () => backend.getArtistAlbums(credential, id));
 }
 
-/** Albums by others that the artist is on, newest first, without the artist's own releases. */
+/** Albums by others that the artist is on, newest first. */
 export function appearsOn({ backend, credential, accountId }: LibraryContext, artist: ArtistDetail): Promise<Album[]> {
 	return details.get({ accountId, credential }, `appears\u0000${artist.id}`, async () => {
 		const own = new Set(artist.albums.map((album) => album.id));
 		const albums = await backend.getAppearsOn(credential, artist.id, artist.name);
-		return albums.filter((album) => !own.has(album.id)).sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
+		return albums
+			.filter((album) => !own.has(album.id) || (album.artistId !== null && album.artistId !== artist.id))
+			.sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
 	});
 }
 

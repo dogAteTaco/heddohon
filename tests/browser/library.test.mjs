@@ -1271,6 +1271,42 @@ describe('moving between pages', () => {
 });
 
 describe('appears on', () => {
+	test('featured tracks move other artists’ releases out of the artist’s own albums', async () => {
+		const artist = 'Artist 0039';
+		const album = (id, host) => ({ id: `al${id}`, name: `Album ${id}`, artist: `Artist ${host}`, artistId: `ar${Number(host)}`, year: 2020, songCount: 2, duration: 360 });
+		const track = (id, host, credit, albumArtists = [{ id: `ar${Number(host)}`, name: `Artist ${host}` }]) => ({
+			id: `s${id}a`, albumId: `al${id}`, album: `Album ${id}`, artistId: `ar${Number(host)}`,
+			artist: credit, albumArtists, displayAlbumArtist: `Artist ${host}`
+		});
+		subsonic.state.artistAlbumExtras.set('ar39', [album(31, '0031'), album(32, '0032'), album(33, '0033')]);
+		subsonic.state.appearsOnSongs.set('ar39', [
+			track(31, '0031', `Artist 0031 feat. ${artist}`),
+			track(32, '0032', `Artist 0032 featuring Another and ${artist}`),
+			track(33, '0033', `Artist 0033 feat. ${artist}`, [{ id: 'ar33', name: 'Artist 0033' }, { id: 'ar39', name: artist }]),
+			track(34, '0034', 'Artist 0034 feat. Artist 00390'),
+			track(35, '0035', 'Artist 0035', [{ id: 'ar35', name: 'Artist 0035' }]),
+			{ ...track(36, '0036', 'Artist 0036'), title: artist }
+		]);
+		const { page, problems } = await watchedPage();
+		try {
+			await page.goto(app.url + '/artists/ar39', { waitUntil: 'networkidle' });
+			const shelf = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Appears on', exact: true }) });
+			await shelf.waitFor();
+			assert.deepEqual(await shelf.locator('a.card').evaluateAll((cards) => cards.map((card) => card.getAttribute('href'))), ['/albums/al31', '/albums/al32']);
+			const releases = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Singles', exact: true }) });
+			assert.equal(await releases.locator('a.card[href="/albums/al31"]').count(), 0);
+			assert.equal(await releases.locator('a.card[href="/albums/al32"]').count(), 0);
+			assert.equal(await releases.locator('a.card[href="/albums/al33"]').count(), 1);
+			assert.equal(await releases.locator('a.card[href="/albums/al39"]').count(), 1);
+			assert.match(await page.locator('.hero .meta').textContent(), /2 releases/);
+		} finally {
+			subsonic.state.artistAlbumExtras.delete('ar39');
+			subsonic.state.appearsOnSongs.delete('ar39');
+			await page.close();
+		}
+		assert.deepEqual(problems, []);
+	});
+
 	test('an artist page shows the albums of others the artist is on, after its own', async () => {
 		const { page, problems } = await watchedPage();
 		try {

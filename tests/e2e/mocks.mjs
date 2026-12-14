@@ -173,6 +173,9 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 		songTitles: new Map(),
 		/** Fields to override on a song, by id; used for multi-artist credits. */
 		songArtistCredits: new Map(),
+		/** Additional albums returned for an artist, and search results for appearances. */
+		artistAlbumExtras: new Map(),
+		appearsOnSongs: new Map(),
 		/** OpenSubsonic `replayGain` to answer with, by song id, as tags carry it. */
 		replayGains: new Map(),
 		/** The content type to answer a cover with in place of `image/png`, by cover id. */
@@ -559,6 +562,7 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 				const i = index(p.get('id'));
 				if (!(i >= 0 && i < artistCount)) return send(failed(70, 'Artist not found'));
 				const albums = i === 0 ? [album(0), album(0, 'al0x')] : [album(i)];
+				albums.push(...(state.artistAlbumExtras.get(`ar${i}`) ?? []));
 				return send(ok({ artist: { ...artist(i), album: albums } }));
 			}
 			// Artist 0 has the whole artist page: a biography, related artists and
@@ -628,6 +632,9 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 					return send(ok(Object.keys(result).length > 0 ? { searchResult3: result } : {}));
 				}
 				const i = Number(match[1]);
+				if (state.appearsOnSongs.has(`ar${i}`)) {
+					return send(ok({ searchResult3: { song: state.appearsOnSongs.get(`ar${i}`) } }));
+				}
 				const host = (i + 1) % artistCount;
 				const guest = {
 					...song(host, 'b'),

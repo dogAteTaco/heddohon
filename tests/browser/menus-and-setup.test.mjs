@@ -108,6 +108,45 @@ describe('the menu on a right click', () => {
 		assert.deepEqual(problems, []);
 	});
 
+	test('row actions appear without a reveal animation and Play next inserts after the current track', async () => {
+		subsonic.state.albumSongs = 4;
+		subsonic.state.audio = { type: 'audio/wav', body: silentWav(30) };
+		const { page, problems } = await watchedPage();
+		try {
+			await page.goto(app.url + '/albums/al77', { waitUntil: 'networkidle' });
+			await page.getByRole('button', { name: 'Play Song 77a', exact: true }).click();
+			await playing(page);
+
+			const row = page.locator('.track', { hasText: 'Song 77d' });
+			await row.hover();
+			const actions = row.locator('.actions');
+			const appearance = await actions.locator(':scope > button').evaluateAll((buttons) =>
+				buttons.map((button) => ({
+					opacity: getComputedStyle(button).opacity,
+					translate: getComputedStyle(button).translate,
+					revealing: button.getAnimations().some((animation) =>
+						animation instanceof CSSTransition && ['opacity', 'translate'].includes(animation.transitionProperty))
+				})));
+			assert.ok(appearance.length > 0);
+			for (const action of appearance) {
+				assert.deepEqual(action, { opacity: '1', translate: 'none', revealing: false });
+			}
+			const queue = actions.getByRole('button', { name: 'Add Song 77d to the queue' });
+			const next = actions.getByRole('button', { name: 'Play Song 77d next' });
+			assert.equal(await actions.locator(':scope > button').first().getAttribute('aria-label'), 'Add to favourites');
+			assert.equal(await queue.evaluate((button) => button.previousElementSibling?.getAttribute('aria-label')), 'Add to favourites');
+			assert.equal(await queue.evaluate((button) => button.nextElementSibling?.getAttribute('aria-label')), 'Play Song 77d next');
+			await next.click();
+			await page.locator('aside.panel button[aria-label="Next track"]').click();
+			await page.waitForFunction(() => document.querySelector('.track.current .title')?.textContent === 'Song 77d');
+		} finally {
+			subsonic.state.albumSongs = 2;
+			subsonic.state.audio = null;
+			await page.close();
+		}
+		assert.deepEqual(problems, []);
+	});
+
 	test('song and album menus blacklist their subjects and an album cover menu can blacklist its artist', async () => {
 		subsonic.state.blacklisted.clear();
 		subsonic.state.blacklistCalls.length = 0;

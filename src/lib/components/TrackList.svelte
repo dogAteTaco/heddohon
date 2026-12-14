@@ -471,12 +471,6 @@
 							{/if}
 						{:else}
 							<FavouriteButton id={song.id} kind="song" starred={song.starred} />
-							{#if page.data.backlogging}
-								<BacklogButton id={song.id} kind="song" backlogged={song.backlogged} />
-							{/if}
-							{#if page.data.blacklisting}
-								<BlacklistButton id={song.id} kind="song" blacklisted={song.blacklisted} compact />
-							{/if}
 							<button
 								class="row-action"
 								onclick={(event) => {
@@ -488,6 +482,23 @@
 							>
 								<Icon name="queue" size={16} />
 							</button>
+							<button
+								class="row-action"
+								onclick={(event) => {
+									event.stopPropagation();
+									player.playNext([song]);
+								}}
+								aria-label="Play {song.title} next"
+								title="Play next"
+							>
+								<Icon name="skip" size={16} />
+							</button>
+							{#if page.data.backlogging}
+								<BacklogButton id={song.id} kind="song" backlogged={song.backlogged} />
+							{/if}
+							{#if page.data.blacklisting}
+								<BlacklistButton id={song.id} kind="song" blacklisted={song.blacklisted} compact />
+							{/if}
 							{#if !onadd}
 								<button
 									class="row-action"
@@ -935,8 +946,6 @@
 		align-items: center;
 	}
 
-	/* The row's actions come in one after another from the right, 35ms apart,
-	   and all go at once when the pointer leaves. */
 	.actions {
 		display: flex;
 		align-items: center;
@@ -951,31 +960,11 @@
 
 	.actions > :global(*) {
 		opacity: 0;
-		translate: 0.4rem 0;
-		transition:
-			opacity var(--dur-hover) var(--ease-out),
-			translate var(--dur-state) var(--ease-out);
 	}
 
 	.track:hover .actions > :global(*),
 	.track:focus-within .actions > :global(*) {
 		opacity: 1;
-		translate: 0 0;
-	}
-
-	.track:hover .actions > :global(:nth-child(2)),
-	.track:focus-within .actions > :global(:nth-child(2)) {
-		transition-delay: 35ms;
-	}
-
-	.track:hover .actions > :global(:nth-child(3)),
-	.track:focus-within .actions > :global(:nth-child(3)) {
-		transition-delay: 70ms;
-	}
-
-	.track:hover .actions > :global(:nth-child(n + 4)),
-	.track:focus-within .actions > :global(:nth-child(n + 4)) {
-		transition-delay: 105ms;
 	}
 
 	/* The song's menu, on a phone only; see below. */
@@ -1192,12 +1181,6 @@
 	/* The row under the playing one has no rule above it: the block ends there. */
 	:global([data-theme='terminal']) li:has(.track.current) + li .track {
 		border-top-color: transparent;
-	}
-
-	:global([data-theme='terminal']) .actions > :global(*) {
-		translate: none;
-		transition: opacity var(--dur-hover) var(--ease-out);
-		transition-delay: 0s !important;
 	}
 
 	:global([data-theme='terminal']) .tracks.reorderable > li.dragged .track {

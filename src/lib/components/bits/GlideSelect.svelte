@@ -51,7 +51,8 @@
 		textColor?: string;
 		size?: 'sm' | 'md' | 'lg';
 		radius?: number;
-		menuWidth?: number;
+		/** Pixels, or 'auto' to fit the longest option (Heddohon). */
+		menuWidth?: number | 'auto';
 		placement?: 'top' | 'bottom';
 		align?: 'left' | 'right';
 		popDuration?: number;
@@ -70,6 +71,7 @@
 	const PAD = 4;
 	const GAP = 1;
 	const MENU_GAP = 6;
+	const VIEW_PAD = 8;
 	const DEFAULT_OPTIONS: (string | GlideSelectOption)[] = ['One', 'Two', 'Three'];
 
 	const norm = (o: string | GlideSelectOption): GlideSelectOption =>
@@ -149,6 +151,10 @@
 	function setSide(nextState: typeof side | ((previous: typeof side) => typeof side)) {
 		side = typeof nextState === 'function' ? nextState(side) : nextState;
 	}
+	let alignSide = $state<'left' | 'right'>(untrack(() => align));
+	function setAlignSide(next: 'left' | 'right') {
+		alignSide = next;
+	}
 	const rootRef = { current: untrack(() => null) as HTMLDivElement | null };
 	const triggerRef = { current: untrack(() => null) as HTMLButtonElement | null };
 	const menuRef = { current: untrack(() => null) as HTMLDivElement | null };
@@ -170,13 +176,23 @@
 			const root = rootRef.current;
 			if (!el || !root) return;
 			const r = root.getBoundingClientRect();
+			// Heddohon: flips to the side with room, caps the menu's height to it, and
+			// keeps it inside the viewport horizontally.
 			const need = el.offsetHeight + MENU_GAP;
-			setSide(
-				placement === 'bottom' && r.bottom + need > window.innerHeight
-					? 'top'
-					: placement === 'top' && r.top - need < 0
-						? 'bottom'
-						: placement,
+			const below = window.innerHeight - r.bottom - MENU_GAP - VIEW_PAD;
+			const above = r.top - MENU_GAP - VIEW_PAD;
+			const preferred = placement === 'top' ? above : below;
+			const other = placement === 'top' ? below : above;
+			const flip = need - MENU_GAP > preferred && other > preferred;
+			const nextSide = flip ? (placement === 'top' ? 'bottom' : 'top') : placement;
+			setSide(nextSide);
+			el.style.maxHeight = `${Math.max(S.row * 2, nextSide === 'bottom' ? below : above)}px`;
+			el.style.overflowY = 'auto';
+			const width = el.offsetWidth;
+			const fitsLeft = r.left + width <= window.innerWidth - VIEW_PAD;
+			const fitsRight = r.right - width >= VIEW_PAD;
+			setAlignSide(
+				align === 'right' ? (fitsRight || !fitsLeft ? 'right' : 'left') : fitsLeft || !fitsRight ? 'left' : 'right',
 			);
 			el.style.transitionDuration = instant.current ? '0ms' : '';
 			el.dataset.state = 'closed';
@@ -326,7 +342,7 @@
 		const i = Number(row.dataset.index);
 		if (i !== active) setActive(i);
 	};
-	const origin = $derived(`${side === 'bottom' ? 'top' : 'bottom'} ${align}`);
+	const origin = $derived(`${side === 'bottom' ? 'top' : 'bottom'} ${alignSide}`);
 </script>
 
 {#snippet iconSvg(
@@ -361,7 +377,7 @@
 		'--gs-chip': `${S.chip}px`,
 		'--gs-row': `${S.row}px`,
 		'--gs-font': `${S.font}px`,
-		'--gs-menu-w': `${menuWidth}px`,
+		'--gs-menu-w': menuWidth === 'auto' ? 'max-content' : `${menuWidth}px`,
 		'--gs-pop': `${popDuration}ms`,
 		'--gs-pop-out': `${popOut}ms`,
 		'--gs-glide': `${glideDuration}ms`,
@@ -407,10 +423,10 @@
 	</button>
 	{#if phase !== 'closed'}<div
 			bind:this={menuRef.current}
-			class="absolute z-20 min-w-full scale-95 p-1 opacity-0 [width:var(--gs-menu-w)] [border-radius:var(--gs-radius)] [background:var(--gs-surface)] [box-shadow:0_4px_16px_color-mix(in_srgb,#000_22%,transparent)] [transform-origin:var(--gs-origin)] [transition:opacity_var(--gs-pop)_cubic-bezier(0.23,1,0.32,1),transform_var(--gs-pop)_cubic-bezier(0.23,1,0.32,1)] data-[state=open]:scale-100 data-[state=open]:opacity-100 data-[state=closed]:pointer-events-none data-[state=closed]:[transition-duration:var(--gs-pop-out)] data-[side=bottom]:top-[calc(100%+6px)] data-[side=top]:bottom-[calc(100%+6px)] data-[align=left]:left-0 data-[align=right]:right-0 motion-reduce:[transform:none]! motion-reduce:[transition:opacity_var(--gs-pop)_ease] motion-reduce:data-[state=closed]:[transition-duration:var(--gs-pop-out)]"
+			class="absolute z-20 min-w-full max-w-[calc(100vw-16px)] scale-95 p-1 opacity-0 [width:var(--gs-menu-w)] [border-radius:var(--gs-radius)] [background:var(--gs-surface)] [box-shadow:0_4px_16px_color-mix(in_srgb,#000_22%,transparent)] [transform-origin:var(--gs-origin)] [transition:opacity_var(--gs-pop)_cubic-bezier(0.23,1,0.32,1),transform_var(--gs-pop)_cubic-bezier(0.23,1,0.32,1)] data-[state=open]:scale-100 data-[state=open]:opacity-100 data-[state=closed]:pointer-events-none data-[state=closed]:[transition-duration:var(--gs-pop-out)] data-[side=bottom]:top-[calc(100%+6px)] data-[side=top]:bottom-[calc(100%+6px)] data-[align=left]:left-0 data-[align=right]:right-0 motion-reduce:[transform:none]! motion-reduce:[transition:opacity_var(--gs-pop)_ease] motion-reduce:data-[state=closed]:[transition-duration:var(--gs-pop-out)]"
 			data-state="open"
 			data-side={side}
-			data-align={align}
+			data-align={alignSide}
 		>
 			<!-- Heddohon: focus stays on the chip, which names the active option. -->
 			<div

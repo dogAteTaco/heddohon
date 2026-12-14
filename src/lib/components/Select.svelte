@@ -37,7 +37,8 @@
 		{disabled}
 		size="sm"
 		radius={8}
-		menuWidth={208}
+		menuWidth="auto"
+		align="right"
 		accentColor="var(--accent)"
 		surfaceColor="var(--bg-raised)"
 		highlightColor="color-mix(in srgb, var(--accent) 22%, transparent)"

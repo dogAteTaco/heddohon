@@ -6,14 +6,20 @@
 	import Segment from '#lib/components/Segment.svelte';
 	import type { WishlistItem, WishlistType } from '#lib/server/wishlist.ts';
 	import type { PageData } from './$types';
+	import Select from '#lib/components/Select.svelte';
 
 	let { data }: { data: PageData } = $props();
 	const tabs: { value: WishlistType; label: string }[] = [
 		{ value: 'album', label: 'Albums' },
 		{ value: 'artist', label: 'Artists' },
 		{ value: 'track', label: 'Tracks' },
-		{ value: 'unassigned', label: 'Not assigned' }
 	];
+	const TYPES = [
+		{ value: 'album', label: 'Album' },
+		{ value: 'artist', label: 'Artist' },
+		{ value: 'track', label: 'Track' },
+	] as const;
+
 	const populatedTabs = $derived(tabs.filter((option) => data.items.some((item) => item.type === option.value)));
 	const tab = $derived(populatedTabs.find((option) => option.value === page.url.searchParams.get('tab'))?.value ?? populatedTabs[0]?.value ?? 'unassigned');
 	const visible = $derived(data.items.filter((item) => item.type === tab));
@@ -21,7 +27,7 @@
 	let removeDialog = $state<HTMLDialogElement>();
 	let nameInput = $state<HTMLInputElement>();
 	let name = $state('');
-	let type = $state<WishlistType>('unassigned');
+	let type = $state<WishlistType>('artist');
 	let artist = $state('');
 	let comment = $state('');
 	let url = $state('');
@@ -31,7 +37,7 @@
 
 	function resetForm() {
 		name = '';
-		type = 'unassigned';
+		type = 'artist';
 		artist = '';
 		comment = '';
 		url = '';
@@ -162,13 +168,9 @@
 			<h2 id="add-title">Add to wishlist</h2>
 			<button class="row-action" type="button" aria-label="Close" title="Close" disabled={busy} onclick={() => addDialog?.close()}><Icon name="close" size={18} /></button>
 		</header>
-		<label>Type
-			<select class="hh-select" bind:value={type}>
-				<option value="unassigned">Not assigned</option>
-				<option value="artist">Artist</option>
-				<option value="album">Album</option>
-				<option value="track">Track</option>
-			</select>
+		<label class="row">
+			<span class="label">Type</span>
+			<Select label="Type" name="type" bind:value={type} options={TYPES} />
 		</label>
 		<label>Name <input class="hh-input" bind:this={nameInput} bind:value={name} maxlength="200" required /></label>
 		{#if type === 'album' || type === 'track'}
@@ -211,6 +213,18 @@
 	.sub { font-size: 0.8125rem; line-height: 1.3; }
 	.comment { white-space: pre-wrap; }
 	.details a { color: var(--accent); }
+	.row {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 16rem);
+		gap: var(--space-4);
+		align-items: center;
+	}
+	.row > :global(.hh-select) {
+		justify-self: end;
+	}
+	.row.switch {
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
 	.row-actions { display: flex; }
 	.row-action { display: grid; place-items: center; width: 2rem; height: 2.5rem; color: var(--text-muted); border-radius: var(--r-sm); }
 	.row-action:hover:not(:disabled) { color: var(--accent); background: var(--bg-hover); }

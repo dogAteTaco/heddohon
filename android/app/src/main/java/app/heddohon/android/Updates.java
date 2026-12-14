@@ -26,6 +26,8 @@ import java.util.regex.Pattern;
 final class Updates {
 	static final String RELEASES = "https://github.com/zorcerer/heddohon/releases/latest";
 	private static final String LATEST = "https://api.github.com/repos/zorcerer/heddohon/releases/latest";
+	/** Off in this custom build: the upstream releases would replace it. */
+	private static final boolean CHECKS_ENABLED = false;
 	private static final String PREFS = "heddohon";
 	private static final String KEY_LATEST = "latest_version";
 	private static final String KEY_CHECKED = "latest_checked_at";
@@ -40,7 +42,7 @@ final class Updates {
 
 	/** The later release this build has not said anything about yet, or null. */
 	static String toAnnounce(Context context) {
-		if (!Versions.isRelease(BuildConfig.VERSION_NAME)) return null;
+		if (!CHECKS_ENABLED || !Versions.isRelease(BuildConfig.VERSION_NAME)) return null;
 		SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
 		String latest = prefs.getString(KEY_LATEST, null);
 		if (latest == null || !Versions.newer(latest, BuildConfig.VERSION_NAME)) return null;
@@ -54,7 +56,7 @@ final class Updates {
 
 	/** Asks GitHub in the background, at most once a day. The answer is for the next start. */
 	static void checkSoon(Context context) {
-		if (!Versions.isRelease(BuildConfig.VERSION_NAME)) return;
+		if (!CHECKS_ENABLED || !Versions.isRelease(BuildConfig.VERSION_NAME)) return;
 		Context app = context.getApplicationContext();
 		SharedPreferences prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
 		long now = System.currentTimeMillis();

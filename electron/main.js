@@ -397,7 +397,6 @@ function buildMenu(update = null) {
 					? [{ label: `Version ${update.version} is available`, click: () => openOutside(update.url) }, { type: 'separator' }]
 					: []),
 				{ label: `Version ${app.getVersion()}`, enabled: false },
-				{ label: 'Check for updates…', click: () => void checkForUpdate(true) },
 				{ type: 'separator' },
 				{
 					label: 'Software rendering',
@@ -775,7 +774,7 @@ if (!app.requestSingleInstanceLock()) {
 		createWindow();
 		setTimeout(() => void saySwitched(), SWITCH_NOTICE_DELAY_MS);
 		// After the window has had time to show the server: the dialog is not the first thing seen.
-		setTimeout(() => void checkForUpdate(), UPDATE_CHECK_DELAY_MS);
+		// Update checks are disabled in this custom build: the upstream releases would replace it.
 	});
 
 	app.on('window-all-closed', () => app.quit());

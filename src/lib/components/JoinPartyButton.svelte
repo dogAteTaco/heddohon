@@ -16,7 +16,7 @@
 	const selectedParty = $derived(parties.find((party) => party.url === selectedUrl) ?? parties[0] ?? null);
 	const singleParty = $derived(parties.length === 1 ? parties[0] : null);
 	const label = $derived(
-		singleParty ? `Join ${singleParty.hostName}'s party` : 'Join a live listening party'
+		singleParty ? `Join ${singleParty.hostName}'s party` : parties.length > 1 ? `${parties.length} live listening parties` : 'Join a live listening party'
 	);
 
 	$effect(() => {
@@ -74,6 +74,7 @@
 	class="trigger"
 	class:rail={variant === 'rail'}
 	class:inline={variant === 'inline'}
+	class:live={parties.length > 0 && !loadError}
 	type="button"
 	title={label}
 	aria-label={label}
@@ -82,7 +83,9 @@
 	aria-describedby={loadError ? `live-party-status-${variant}` : undefined}
 	onclick={() => void openPartyPicker()}
 >
-	<Icon name="radio" size={variant === 'rail' ? 19 : 17} />
+	<svg class="party-icon" class:small={variant === 'inline'} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+		<path d="M4 13v-1a8 8 0 0 1 16 0v1M4 13h2a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a1 1 0 0 1-1-1v-6Zm16 0h-2a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h1a1 1 0 0 0 1-1v-6Z" />
+	</svg>
 	{#if variant === 'inline'}<span>{label}</span>{/if}
 </button>
 
@@ -134,6 +137,22 @@
 	.trigger:hover,
 	.trigger:focus-visible {
 		color: var(--glow-color);
+	}
+
+	.party-icon {
+		flex: none;
+		width: 1.1875rem;
+		height: 1.1875rem;
+		color: var(--text-strong);
+	}
+
+	.party-icon.small {
+		width: 1.0625rem;
+		height: 1.0625rem;
+	}
+
+	.live .party-icon {
+		color: var(--danger);
 	}
 
 	.trigger.rail {

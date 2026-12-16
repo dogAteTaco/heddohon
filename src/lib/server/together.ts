@@ -24,6 +24,7 @@ import { shareDigest } from './crypto';
 import type { AuthenticatedSession } from './auth';
 import { config } from './config';
 import { log } from './log';
+import { getProfile } from './listening';
 import { addressBucket, perVisitorAddress } from './ratelimit';
 import type { Song } from '#lib/types.ts';
 
@@ -510,9 +511,8 @@ export interface LivePartyView {
 	listeners: number;
 }
 
-/** Live parties the account may join, without exposing host session details. */
-export function livePartiesFor(viewer: AuthenticatedSession): LivePartyView[] {
-	const parties: LivePartyView[] = [];
+function joinableParties(viewer: AuthenticatedSession): Party[] {
+	const parties: Party[] = [];
 	for (const candidate of byDigest.values()) {
 		const party = live(candidate);
 		if (
@@ -523,13 +523,30 @@ export function livePartiesFor(viewer: AuthenticatedSession): LivePartyView[] {
 		) {
 			continue;
 		}
-		parties.push({
-			url: `/together/${encodeURIComponent(party.token)}`,
-			hostName: party.hostName,
-			listeners: party.listeners.size
-		});
+		parties.push(party);
 	}
 	return parties.sort((a, b) => a.hostName.localeCompare(b.hostName));
+}
+
+function livePartyView(party: Party): LivePartyView {
+	return {
+		url: `/together/${encodeURIComponent(party.token)}`,
+		hostName: party.hostName,
+		listeners: party.listeners.size
+	};
+}
+
+/** Live parties the account may join, without exposing host session details. */
+export function livePartiesFor(viewer: AuthenticatedSession): LivePartyView[] {
+	return joinableParties(viewer).map(livePartyView);
+}
+
+/** Associate joinable parties with public, shown listener profiles. */
+export async function livePartiesWithHandlesFor(viewer: AuthenticatedSession): Promise<(LivePartyView & { hostHandle: string | null })[]> {
+	return Promise.all(joinableParties(viewer).map(async (party) => {
+		const profile = await getProfile(party.accountId);
+		return { ...livePartyView(party), hostHandle: profile.shown ? profile.handle : null };
+	}));
 }
 
 /** The signed-in member's active party, for the normal app shell. */

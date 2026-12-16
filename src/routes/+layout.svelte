@@ -989,7 +989,7 @@
 			<ShareDialog />
 		{/if}
 		{#if data.listeners && !partyMode}
-			<ListeningNow backend={data.account.backend} username={data.account.username} />
+			<ListeningNow backend={data.account.backend} username={data.account.username} togetherEnabled={data.together} />
 		{/if}
 		<SelectionBar />
 		<!-- Not on a cast receiver's page, which only a Cast device opens. -->

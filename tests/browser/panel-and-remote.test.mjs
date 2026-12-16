@@ -333,6 +333,44 @@ describe('playback on another browser', () => {
 			timeout: 5000
 		});
 
+	test('the party icon updates as periodic checks find and lose live parties', async () => {
+		const { page, problems } = await signedInPage();
+		let parties = [];
+		let checks = 0;
+		await page.route('**/api/together/live', async (route) => {
+			checks += 1;
+			await route.fulfill({ json: { parties } });
+		});
+		await page.clock.install();
+		try {
+			const initial = page.waitForResponse((response) => response.url().endsWith('/api/together/live'));
+			await page.goto(`${remoteApp.url}/albums/al1`, { waitUntil: 'load' });
+			await initial;
+			const button = page.locator('nav.rail button.trigger.rail');
+			await button.waitFor();
+			await page.waitForFunction(() => document.querySelector('nav.rail button.trigger.rail')?.getAttribute('aria-busy') === 'false');
+			assert.ok(checks >= 1);
+			assert.equal(await button.getAttribute('aria-label'), 'Join a live listening party');
+			assert.equal(await button.evaluate((element) => element.classList.contains('live')), false);
+
+			parties = [{ url: '/together/example', hostName: 'DJ', listeners: 2 }];
+			await page.clock.fastForward(30_000);
+			await page.waitForFunction(() => document.querySelector('nav.rail button.trigger.rail')?.getAttribute('aria-label') === "Join DJ's party");
+			assert.equal(await button.evaluate((element) => element.classList.contains('live')), true);
+			const icon = button.locator('svg');
+			assert.equal(await icon.evaluate((element) => getComputedStyle(element).animationName), 'none');
+
+			parties = [];
+			await page.clock.fastForward(30_000);
+			await page.waitForFunction(() => document.querySelector('nav.rail button.trigger.rail')?.getAttribute('aria-label') === 'Join a live listening party');
+			assert.equal(await button.evaluate((element) => element.classList.contains('live')), false);
+			assert.ok(checks >= 3);
+		} finally {
+			await page.close();
+		}
+		assert.deepEqual(problems, []);
+	});
+
 	test('the sidebar party control is persistent and checks for a party started before sign-in', async () => {
 		const { page: hostPage, problems: hostProblems } = await signedInPage('seconduser', 'secondpass');
 		let partyStarted = false;
@@ -587,6 +625,7 @@ describe('playback on another browser', () => {
 			const dialog = viewer.locator('dialog.listening');
 			const row = dialog.locator('li.listener', { hasText: 'Mira' });
 			await row.getByText('Song 7b').waitFor({ timeout: 5000 });
+			assert.equal(await row.getByRole('link', { name: 'Join party' }).count(), 0);
 			// The picture arrived as the square the browser cut: 256 by 256.
 			await viewer.waitForFunction(() => document.querySelector('dialog.listening li.listener .avatar img')?.naturalWidth === 256, null, { timeout: 5000 });
 			assert.equal(await row.locator('.avatar img').evaluate((image) => image.naturalHeight), 256);
@@ -627,11 +666,26 @@ describe('playback on another browser', () => {
 			await viewer.keyboard.press('Escape');
 			assert.deepEqual(alerts, []);
 
+			const started = await write('POST', '/api/together', {});
+			assert.equal(started.status(), 200);
+			const { party } = await started.json();
+			await pill.click();
+			const join = dialog.locator('li.listener', { hasText: markup }).getByRole('link', { name: 'Join party' });
+			await join.waitFor({ timeout: 5000 });
+			assert.equal(await pill.locator('.head.hosting').count(), 1);
+			assert.equal(await dialog.locator('li.listener .who.hosting').count(), 1);
+			assert.equal(await join.getAttribute('href'), `${party.url}?join=1`);
+			await join.click();
+			await viewer.waitForURL(/\/together\/[^?]+\?join=1$/, { timeout: 5000 });
+			await viewer.getByRole('button', { name: 'Leave party' }).click();
+			await write('DELETE', '/api/together');
+
 			// Paused, the account is gone from the other's screen.
 			await shown.locator('aside.panel').getByRole('button', { name: 'Pause', exact: true }).click();
 			await pill.waitFor({ state: 'detached', timeout: 5000 });
 		} finally {
 			subsonic.state.audio = null;
+			await write('DELETE', '/api/together');
 			await write('PATCH', '/api/profile', { shown: false, name: null });
 			await write('DELETE', '/api/profile/avatar');
 		}

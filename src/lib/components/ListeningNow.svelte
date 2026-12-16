@@ -22,7 +22,7 @@
 	import OverflowText from './OverflowText.svelte';
 	import Switch from './Switch.svelte';
 
-	let { backend, username }: { backend: BackendKind; username: string } = $props();
+	let { backend, username, togetherEnabled }: { backend: BackendKind; username: string; togetherEnabled: boolean } = $props();
 
 	/** The pictures the pill has room for. The rest are a number beside them. */
 	const HEADS = 3;
@@ -36,6 +36,9 @@
 	/** The listener whose track is being fetched to play here. */
 	let tuning = $state<string | null>(null);
 	let saving = $state(false);
+	let parties = $state<{ url: string; hostHandle: string | null }[]>([]);
+	let partyError = $state<string | null>(null);
+	let refreshParties: (() => void) | null = null;
 
 	const others = $derived(listeners.others);
 	// The most recent to start are the ones pictured, the newest last and on top.
@@ -54,6 +57,7 @@
 		if (rect) anchor = { right: Math.max(0, innerWidth - rect.right), bottom: Math.max(0, innerHeight - rect.bottom) };
 		listeners.error = null;
 		listeners.open = true;
+		refreshParties?.();
 	}
 
 	$effect(() => {
@@ -67,6 +71,45 @@
 		now = Date.now();
 		const timer = setInterval(() => (now = Date.now()), 1000);
 		return () => clearInterval(timer);
+	});
+
+	$effect(() => {
+		if (!togetherEnabled || others.length === 0) return;
+		const controller = new AbortController();
+		let inFlight = false;
+		async function loadParties() {
+			if (inFlight) return;
+			inFlight = true;
+			try {
+				const response = await fetch('/api/together/live?profiles=1', { signal: controller.signal });
+				if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
+				const result = (await response.json()) as { parties: { url: string; hostHandle: string | null }[] };
+				if (!controller.signal.aborted) {
+					parties = result.parties;
+					partyError = null;
+				}
+			} catch {
+				if (!controller.signal.aborted) {
+					parties = [];
+					partyError = 'Could not check for live listening parties.';
+				}
+			} finally {
+				inFlight = false;
+			}
+		}
+		const refresh = () => void loadParties();
+		refreshParties = refresh;
+		refresh();
+		const timer = setInterval(refresh, 30_000);
+		window.addEventListener('focus', refresh);
+		return () => {
+			controller.abort();
+			clearInterval(timer);
+			window.removeEventListener('focus', refresh);
+			refreshParties = null;
+			parties = [];
+			partyError = null;
+		};
 	});
 
 	const progress = (listener: Listener) =>
@@ -101,7 +144,7 @@
 		<span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>
 		<span class="stack">
 			{#each heads as listener (listener.id)}
-				<span class="head"><Avatar name={listener.name} src={avatarUrl(listener.id, listener.avatar)} size={1.75} /></span>
+				<span class="head" class:hosting={parties.some((party) => party.hostHandle === listener.id)}><Avatar name={listener.name} src={avatarUrl(listener.id, listener.avatar)} size={1.75} /></span>
 			{/each}
 		</span>
 		{#if others.length > heads.length}
@@ -136,6 +179,9 @@
 		{#if listeners.error}
 			<p class="alert" role="alert">{listeners.error}</p>
 		{/if}
+		{#if partyError}
+			<p class="alert" role="status">{partyError}</p>
+		{/if}
 
 		{#if others.length === 0}
 			<p class="hh-muted empty">Nobody else is playing.</p>
@@ -143,8 +189,9 @@
 			<ul class="list">
 				{#each others as listener (listener.id)}
 					{@const here = listener.backend === backend}
+					{@const hostedParties = parties.filter((party) => party.hostHandle === listener.id)}
 					<li class="listener">
-						<span class="who" style:--progress={progress(listener)}>
+						<span class="who" class:hosting={hostedParties.length > 0} style:--progress={progress(listener)}>
 							<svg class="ring" viewBox="0 0 36 36" aria-hidden="true">
 								<circle class="track" cx="18" cy="18" r="17" />
 								<circle class="played" cx="18" cy="18" r="17" pathLength="1" />
@@ -184,6 +231,12 @@
 									<Icon name="plus" size={13} />
 									Add to queue
 								</button>
+								{#each hostedParties as party, index (party.url)}
+									<a class="hh-button" href="{party.url}?join=1" onclick={() => (listeners.open = false)}>
+										<Icon name="people" size={13} />
+										Join party{hostedParties.length > 1 ? ` ${index + 1}` : ''}
+									</a>
+								{/each}
 							</div>
 						{/if}
 					</li>
@@ -314,6 +367,10 @@
 
 	.head + .head {
 		margin-left: -0.5rem;
+	}
+
+	.head.hosting {
+		box-shadow: 0 0 0 2px var(--danger);
 	}
 
 	@keyframes head-in {
@@ -458,6 +515,10 @@
 		rotate: -90deg;
 		fill: none;
 		stroke-width: 2;
+	}
+
+	.who.hosting .track {
+		stroke: var(--danger);
 	}
 
 	.track {

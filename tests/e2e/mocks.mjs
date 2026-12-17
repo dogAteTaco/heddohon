@@ -169,6 +169,7 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 		radio: [],
 		/** Cover ids answered with a solid colour, as `[r, g, b]`, instead of the 1px PNG. */
 		coverColors: new Map(),
+		albumCovers: new Map(),
 		/** Titles to answer with in place of a song's own, by song id. */
 		songTitles: new Map(),
 		/** Fields to override on a song, by id; used for multi-artist credits. */
@@ -310,7 +311,7 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 		name: id === `al${i}` ? `Album ${i}` : `Album ${i} (reissue)`,
 		artist: name(i),
 		artistId: `ar${i}`,
-		coverArt: `al-${i}`,
+		coverArt: state.albumCovers.has(i) ? state.albumCovers.get(i) : `al-${i}`,
 		songCount: 2,
 		duration: 360,
 		year: 2000 + (i % 20),

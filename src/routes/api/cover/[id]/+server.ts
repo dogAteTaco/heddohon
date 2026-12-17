@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { nearestCoverSize, proxyMedia, streamRequestFrom } from '#lib/server/proxy.ts';
-import { cachedCoverHeaders, collectCover, coverScope, readCover, writeCover } from '#lib/server/covercache.ts';
+import { cachedCoverHeaders, collectCover, coverRevision, coverScope, readCover, writeCover } from '#lib/server/covercache.ts';
 
 /**
  * Whether this request may write the cover to the cache.
@@ -31,6 +31,7 @@ const handler: RequestHandler = async (event) => {
 	// run on a hit. The scope stands in for it: on Jellyfin the key carries the
 	// viewer, so a hit is this account's own earlier fetch.
 	const scope = coverScope(session.account);
+	const revision = coverRevision(scope, id);
 
 	const refresh = event.url.searchParams.has('refresh');
 	const hit = refresh ? null : await readCover(scope, id, size);
@@ -73,7 +74,7 @@ const handler: RequestHandler = async (event) => {
 		const type = response.headers.get('content-type') ?? '';
 		const [toClient, toCache] = response.body.tee();
 		void collectCover(toCache).then((body) => {
-			if (body) return writeCover(scope, id, size, type, body);
+			if (body) return writeCover(scope, id, size, type, body, revision);
 		});
 		return new Response(toClient, { status: 200, headers: response.headers });
 	}

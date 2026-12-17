@@ -30,7 +30,7 @@ describe('the menu on a right click', () => {
 			const image = page.locator('.hero .cover img.current');
 			await image.waitFor();
 			await page.locator('.hero .art').first().click({ button: 'right' });
-			await item(page, 'Find cover art in tracks').click();
+			await item(page, 'Refresh cover art').click();
 			await page.waitForFunction(() => {
 				const image = document.querySelector('.hero .cover img.current');
 				return image?.getAttribute('src')?.includes('track-cover-19') && image.complete && image.naturalWidth > 0;
@@ -45,16 +45,38 @@ describe('the menu on a right click', () => {
 		assert.deepEqual(problems, []);
 	});
 
-	test('the cover menu reports when the tracks have no artwork', async () => {
+	test('the cover menu retries the album artwork when tracks have no cover IDs', async () => {
 		const { page, problems } = await watchedPage();
+		subsonic.state.songArtistCredits.set('s21a', { coverArt: null });
+		subsonic.state.songArtistCredits.set('s21b', { coverArt: null });
+		try {
+			await page.goto(app.url + '/albums/al21', { waitUntil: 'networkidle' });
+			await page.locator('.hero .art').first().click({ button: 'right' });
+			await item(page, 'Refresh cover art').click();
+			await page.waitForFunction(() => {
+				const image = document.querySelector('.hero .cover img.current');
+				return image?.getAttribute('src')?.includes('al-21') && image.getAttribute('src').includes('refresh=') && image.complete && image.naturalWidth > 0;
+			});
+		} finally {
+			subsonic.state.songArtistCredits.delete('s21a');
+			subsonic.state.songArtistCredits.delete('s21b');
+			await page.close();
+		}
+		assert.deepEqual(problems, []);
+	});
+
+	test('the cover menu reports when no artwork is available', async () => {
+		const { page, problems } = await watchedPage();
+		subsonic.state.albumCovers.set(20, null);
 		subsonic.state.songArtistCredits.set('s20a', { coverArt: null });
 		subsonic.state.songArtistCredits.set('s20b', { coverArt: null });
 		try {
 			await page.goto(app.url + '/albums/al20', { waitUntil: 'networkidle' });
 			await page.locator('.hero .art').first().click({ button: 'right' });
-			await item(page, 'Find cover art in tracks').click();
-			await item(page, 'Could not find track cover art').waitFor();
+			await item(page, 'Refresh cover art').click();
+			await item(page, 'Could not refresh cover art').waitFor();
 		} finally {
+			subsonic.state.albumCovers.delete(20);
 			subsonic.state.songArtistCredits.delete('s20a');
 			subsonic.state.songArtistCredits.delete('s20b');
 			await page.close();

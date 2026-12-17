@@ -114,12 +114,56 @@ function cacheKey(scope: CoverScope, id: string, size: number): string {
 	return `${backend}-${viewerTag(scope.viewer)}-${safe}-${size}`;
 }
 
+const coverRevisions = new Map<string, number>();
+const coverLocks = new Map<string, Promise<void>>();
+
+export function coverRevision(scope: CoverScope, id: string): number {
+	return coverRevisions.get(cacheKey(scope, id, 0)) ?? 0;
+}
+
+async function withCoverLock<T>(key: string, operation: () => Promise<T>): Promise<T> {
+	const previous = coverLocks.get(key) ?? Promise.resolve();
+	let release!: () => void;
+	const current = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	coverLocks.set(key, current);
+	await previous;
+	try {
+		return await operation();
+	} finally {
+		release();
+		if (coverLocks.get(key) === current) coverLocks.delete(key);
+	}
+}
+
+/** Removes every cached size for one cover in the viewer's cache scope. */
+export async function invalidateCover(scope: CoverScope, id: string): Promise<void> {
+	const key = cacheKey(scope, id, 0);
+	coverRevisions.set(key, coverRevision(scope, id) + 1);
+	await withCoverLock(key, async () => {
+		const dir = root();
+		if (!dir) return;
+		const files = await storedFiles(dir);
+		const prefix = key.slice(0, -1);
+		for (const [fileKey, ext] of files) {
+			if (!fileKey.startsWith(prefix) || !/^\d+$/.test(fileKey.slice(prefix.length))) continue;
+			try {
+				await unlink(join(dir, `${fileKey}.${ext}`));
+			} catch (err) {
+				if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+			}
+			if (files.get(fileKey) === ext) files.delete(fileKey);
+		}
+	});
+}
+
 export interface CachedCover {
 	body: Buffer;
 	contentType: string;
 	/**
-	 * For a revalidating browser. A cover is fixed for its id and size, so the
-	 * length tells one stored body from another after a clear and a re-fetch.
+	 * For a revalidating browser. The content hash distinguishes artwork even
+	 * when two images have the same size.
 	 */
 	etag: string;
 }
@@ -192,7 +236,7 @@ export async function readCover(
 		try {
 			const body = await readFile(join(dir, `${key}.${ext}`));
 			log.debug('cover-hit', { key, bytes: body.byteLength });
-			return { body, contentType: TYPES[ext], etag: `"${key}-${body.byteLength}"` };
+			return { body, contentType: TYPES[ext], etag: `"${key}-${createHash('sha256').update(body).digest('hex')}"` };
 		} catch {
 			// Removed from outside since it was indexed.
 			files.delete(key);
@@ -245,40 +289,44 @@ export async function writeCover(
 	id: string,
 	size: number,
 	contentType: string,
-	body: Buffer
+	body: Buffer,
+	revision = coverRevision(scope, id)
 ): Promise<boolean> {
-	const dir = root();
-	if (!dir) return false;
-	const ext = EXTENSIONS[contentType.split(';')[0].trim().toLowerCase()];
-	if (!ext || body.byteLength === 0 || body.byteLength > MAX_ENTRY_BYTES) return false;
+	return withCoverLock(cacheKey(scope, id, 0), async () => {
+		if (revision !== coverRevision(scope, id)) return false;
+		const dir = root();
+		if (!dir) return false;
+		const ext = EXTENSIONS[contentType.split(';')[0].trim().toLowerCase()];
+		if (!ext || body.byteLength === 0 || body.byteLength > MAX_ENTRY_BYTES) return false;
 
-	try {
-		if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-		const key = cacheKey(scope, id, size);
-		const target = join(dir, `${key}.${ext}`);
-		// Written beside the target and renamed, so a reader never opens half a
-		// file. The suffix keeps two writers for the same cover apart.
-		const temp = `${target}.${process.pid}-${Date.now()}.part`;
-		await writeFile(temp, body);
-		await rename(temp, target).catch(async (err) => {
-			await unlink(temp).catch(() => undefined);
-			throw err;
-		});
-		(await storedFiles(dir)).set(key, ext);
-	} catch (err) {
-		// Warned: the page gives no sign that the cache is not writing.
-		log.warn('cover-write-failed', { id, size, detail: reason(err) });
-		return false;
-	}
+		try {
+			if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+			const key = cacheKey(scope, id, size);
+			const target = join(dir, `${key}.${ext}`);
+			// Written beside the target and renamed, so a reader never opens half a
+			// file. The suffix keeps two writers for the same cover apart.
+			const temp = `${target}.${process.pid}-${Date.now()}.part`;
+			await writeFile(temp, body);
+			await rename(temp, target).catch(async (err) => {
+				await unlink(temp).catch(() => undefined);
+				throw err;
+			});
+			(await storedFiles(dir)).set(key, ext);
+		} catch (err) {
+			// Warned: the page gives no sign that the cache is not writing.
+			log.warn('cover-write-failed', { id, size, detail: reason(err) });
+			return false;
+		}
 
-	log.debug('cover-stored', { key: cacheKey(scope, id, size), bytes: body.byteLength });
-	bytesSinceSweep += body.byteLength;
-	const { coverCacheBytes } = config();
-	if (bytesSinceSweep >= Math.max(SWEEP_MIN_BYTES, coverCacheBytes / SWEEP_FRACTION)) {
-		bytesSinceSweep = 0;
-		void sweep();
-	}
-	return true;
+		log.debug('cover-stored', { key: cacheKey(scope, id, size), bytes: body.byteLength });
+		bytesSinceSweep += body.byteLength;
+		const { coverCacheBytes } = config();
+		if (bytesSinceSweep >= Math.max(SWEEP_MIN_BYTES, coverCacheBytes / SWEEP_FRACTION)) {
+			bytesSinceSweep = 0;
+			void sweep();
+		}
+		return true;
+	});
 }
 
 export interface CacheStats {

@@ -19,7 +19,7 @@
 import { config } from './config';
 import { backendFor, UpstreamError, type MediaBackend, type StoredCredential } from './backends';
 import { mapLimited } from './backends/http';
-import { cacheStats, collectCover, coverScope, holdsCover, readCover, writeCover, type CoverScope } from './covercache';
+import { cacheStats, collectCover, coverRevision, coverScope, holdsCover, readCover, writeCover, type CoverScope } from './covercache';
 import { openJson } from './crypto';
 import { store } from './db';
 import { log, reason } from './log';
@@ -290,12 +290,13 @@ export async function coverBytes(
 	size: number
 ): Promise<{ type: string; body: Buffer } | null> {
 	const scope = coverScope(account);
+	const revision = coverRevision(scope, coverId);
 	const held = await readCover(scope, coverId, size);
 	if (held) return { type: held.contentType, body: held.body };
 	const fetched = await fetchCover(backendFor(account.backend), credential, coverId, size, AbortSignal.timeout(config().upstreamTimeoutMs)).catch(
 		() => null
 	);
-	if (fetched) void writeCover(scope, coverId, size, fetched.type, fetched.body);
+	if (fetched) void writeCover(scope, coverId, size, fetched.type, fetched.body, revision);
 	return fetched;
 }
 
@@ -320,6 +321,7 @@ async function run({ status, abort }: Job, backend: MediaBackend, cred: StoredCr
 		await mapLimited(
 			wanted,
 			async ({ id, size }) => {
+				const revision = coverRevision(scope, id);
 				if (!(await holdsCover(scope, id, size))) {
 					const cover = await fetchCover(backend, cred, id, size, signal);
 					if (signal.aborted) return;
@@ -330,7 +332,7 @@ async function run({ status, abort }: Job, backend: MediaBackend, cred: StoredCr
 					}
 					// Before the write, so the three other slots count it too.
 					held += weight;
-					if (cover && (await writeCover(scope, id, size, cover.type, cover.body))) status.stored += 1;
+					if (cover && (await writeCover(scope, id, size, cover.type, cover.body, revision))) status.stored += 1;
 					else {
 						held -= weight;
 						status.failed += 1;

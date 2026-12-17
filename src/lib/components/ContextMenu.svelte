@@ -565,7 +565,7 @@
 		if (analysisItem) list.push(analysisItem);
 		list.push({
 			kind: 'action',
-			label: coverState === 'busy' ? 'Looking for cover art…' : coverState === 'failed' ? 'Could not find track cover art' : 'Find cover art in tracks',
+			label: coverState === 'busy' ? 'Refreshing cover art…' : coverState === 'failed' ? 'Could not refresh cover art' : 'Refresh cover art',
 			icon: 'refresh',
 			stays: true,
 			busy: coverState === 'busy',

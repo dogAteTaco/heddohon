@@ -10,8 +10,8 @@ class AlbumCovers {
 	}
 
 	async refresh(albumId: string): Promise<void> {
-		const response = await fetch(`/api/album-cover/${encodeURIComponent(albumId)}`, { cache: 'no-store' });
-		if (!response.ok) throw new Error('Could not read album tracks');
+		const response = await fetch(`/api/album-cover/${encodeURIComponent(albumId)}`, { method: 'POST', cache: 'no-store' });
+		if (!response.ok) throw new Error('Could not refresh album artwork');
 		const result: { covers: string[] } = await response.json();
 		if (!Array.isArray(result.covers)) throw new Error('Invalid album artwork response');
 		const version = Date.now();
@@ -25,10 +25,10 @@ class AlbumCovers {
 				this.#covers[albumId] = { coverArt, version };
 				return;
 			} catch {
-				// Try the next track's artwork.
+				// Try the next available artwork.
 			}
 		}
-		throw new Error('No track artwork was found');
+		throw new Error('No usable album artwork was found');
 	}
 }
 

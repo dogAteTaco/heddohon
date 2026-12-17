@@ -3798,6 +3798,34 @@ describe('playing things', () => {
 });
 
 describe('covers', () => {
+	test('refreshing an album invalidates its cached sizes and retries album artwork without track IDs', async () => {
+		const id = 'al-23';
+		subsonic.state.songArtistCredits.set('s23a', { coverArt: null });
+		subsonic.state.songArtistCredits.set('s23b', { coverArt: null });
+		subsonic.state.coverColors.set(id, [30, 30, 30]);
+		try {
+			const old = Buffer.from(await (await user.request(`/api/cover/${id}?size=256`)).arrayBuffer());
+			let cached = false;
+			for (let attempt = 0; attempt < 20 && !cached; attempt++) {
+				await new Promise((done) => setTimeout(done, 50));
+				const before = subsonic.calls.get('getCoverArt');
+				await (await user.request(`/api/cover/${id}?size=256`)).arrayBuffer();
+				cached = subsonic.calls.get('getCoverArt') === before;
+			}
+			assert.ok(cached, 'the old cover was never cached');
+			subsonic.state.coverColors.set(id, [220, 40, 50]);
+			const refresh = await user.request('/api/album-cover/al23', { method: 'POST' });
+			assert.equal(refresh.status, 200);
+			assert.deepEqual((await refresh.json()).covers, [id]);
+			const updated = Buffer.from(await (await user.request(`/api/cover/${id}?size=256`)).arrayBuffer());
+			assert.notDeepEqual(updated, old, 'the old cached cover was served after refresh');
+		} finally {
+			subsonic.state.songArtistCredits.delete('s23a');
+			subsonic.state.songArtistCredits.delete('s23b');
+			subsonic.state.coverColors.delete(id);
+		}
+	});
+
 	test('a cover is sandboxed, then served from the disk cache', async () => {
 		subsonic.calls.reset();
 		const first = await user.request('/api/cover/al-1?size=256');

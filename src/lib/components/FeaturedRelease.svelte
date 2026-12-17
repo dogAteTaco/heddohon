@@ -42,7 +42,7 @@
 		<!-- 640px at twice the density: the panel is up to about 900px wide, and
 		     the zoom crops a fifth of the picture away. -->
 		<div class="art" aria-hidden="true">
-			<Cover coverArt={album.coverArt} size={640} hidpi fill radius="0" alt="" />
+			<Cover coverArt={album.coverArt} albumId={album.id} size={640} hidpi fill radius="0" alt="" />
 		</div>
 		<div class="scrim" aria-hidden="true"></div>
 

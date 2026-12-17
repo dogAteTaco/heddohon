@@ -98,7 +98,7 @@
 <div class="page">
 	<header class="hero">
 		<!-- Decoration under the pointer; the cover is not a control. -->
-		<div class="art" role="presentation" onpointermove={tilt} onpointerleave={untilt} onpointerdown={untilt}>
+		<div class="art" role="presentation" onpointermove={tilt} onpointerleave={untilt} onpointerdown={untilt} oncontextmenu={(event) => contextMenu.open(event, { kind: 'album', album })}>
 			<div class="holder" class:tilting bind:this={holder}>
 				<Sleeve
 					coverArt={album.coverArt}

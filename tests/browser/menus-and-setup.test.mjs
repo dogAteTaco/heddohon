@@ -20,6 +20,48 @@ describe('the menu on a right click', () => {
 	const names = (page) => menu(page).getByRole('menuitem').allTextContents().then((all) => all.map((text) => text.trim()));
 	const playing = (page) => page.waitForFunction(() => [...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 0));
 
+	test('an album cover can be refreshed from its tracks without using the cached image', async () => {
+		const { page, problems } = await watchedPage();
+		subsonic.state.coverColors.set('al-19', [30, 30, 30]);
+		subsonic.state.songArtistCredits.set('s19a', { coverArt: 'track-cover-19' });
+		subsonic.state.coverColors.set('track-cover-19', [220, 40, 50]);
+		try {
+			await page.goto(app.url + '/albums/al19', { waitUntil: 'networkidle' });
+			const image = page.locator('.hero .cover img.current');
+			await image.waitFor();
+			await page.locator('.hero .art').first().click({ button: 'right' });
+			await item(page, 'Find cover art in tracks').click();
+			await page.waitForFunction(() => {
+				const image = document.querySelector('.hero .cover img.current');
+				return image?.getAttribute('src')?.includes('track-cover-19') && image.complete && image.naturalWidth > 0;
+			});
+			assert.match(await image.getAttribute('src'), /refresh=/);
+		} finally {
+			subsonic.state.coverColors.delete('al-19');
+			subsonic.state.coverColors.delete('track-cover-19');
+			subsonic.state.songArtistCredits.delete('s19a');
+			await page.close();
+		}
+		assert.deepEqual(problems, []);
+	});
+
+	test('the cover menu reports when the tracks have no artwork', async () => {
+		const { page, problems } = await watchedPage();
+		subsonic.state.songArtistCredits.set('s20a', { coverArt: null });
+		subsonic.state.songArtistCredits.set('s20b', { coverArt: null });
+		try {
+			await page.goto(app.url + '/albums/al20', { waitUntil: 'networkidle' });
+			await page.locator('.hero .art').first().click({ button: 'right' });
+			await item(page, 'Find cover art in tracks').click();
+			await item(page, 'Could not find track cover art').waitFor();
+		} finally {
+			subsonic.state.songArtistCredits.delete('s20a');
+			subsonic.state.songArtistCredits.delete('s20b');
+			await page.close();
+		}
+		assert.deepEqual(problems, []);
+	});
+
 	/*
 	 * Svelte Bits' motion on the menu: its items come in as AnimatedList's rows
 	 * do, and one highlight glides between them as GlideSelect's does, rather

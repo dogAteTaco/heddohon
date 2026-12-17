@@ -24,6 +24,7 @@
 	import { selection, selectionActions } from '#lib/client/selection.svelte.ts';
 	import { shareComposer } from '#lib/client/share.svelte.ts';
 	import { together } from '#lib/client/together.svelte.ts';
+	import { albumCovers } from '#lib/client/album-cover.svelte.ts';
 	import Icon from './Icon.svelte';
 
 	type IconName = ComponentProps<typeof Icon>['name'];
@@ -56,6 +57,7 @@
 	let favouriteState = $state<'idle' | 'busy' | 'failed'>('idle');
 	let blacklistState = $state<'idle' | 'busy' | 'failed'>('idle');
 	let backlogState = $state<'idle' | 'busy' | 'failed'>('idle');
+	let coverState = $state<'idle' | 'busy' | 'failed'>('idle');
 	let artistBlacklist = $state<{ id: string; blacklisted: boolean } | null>(null);
 	let artistBlacklistStatus = $state<'idle' | 'loading' | 'ready' | 'failed'>('idle');
 	let albumBlacklist = $state<{ id: string; blacklisted: boolean } | null>(null);
@@ -66,6 +68,7 @@
 	let favouriteTimer: ReturnType<typeof setTimeout> | undefined;
 	let blacklistTimer: ReturnType<typeof setTimeout> | undefined;
 	let backlogTimer: ReturnType<typeof setTimeout> | undefined;
+	let coverTimer: ReturnType<typeof setTimeout> | undefined;
 	const labelOf = (which: 'mix' | 'sound') =>
 		mixing !== which || mix === 'idle'
 			? which === 'sound'
@@ -107,11 +110,27 @@
 		clearTimeout(favouriteTimer);
 		clearTimeout(blacklistTimer);
 		clearTimeout(backlogTimer);
+		clearTimeout(coverTimer);
 		mix = 'idle';
 		favouriteState = 'idle';
 		blacklistState = 'idle';
 		backlogState = 'idle';
+		coverState = 'idle';
 	});
+
+	async function refreshCover(id: string) {
+		const openedOn = subject;
+		clearTimeout(coverTimer);
+		coverState = 'busy';
+		try {
+			await albumCovers.refresh(id);
+			if (contextMenu.subject === openedOn) contextMenu.close();
+		} catch {
+			if (contextMenu.subject !== openedOn) return;
+			coverState = 'failed';
+			coverTimer = setTimeout(() => (coverState = 'idle'), 4000);
+		}
+	}
 
 	function backlogAction(kind: BlacklistKind, id: string, loaded: boolean): Item {
 		const active = isBacklogged(kind, id, loaded);
@@ -544,6 +563,15 @@
 			{ kind: 'action', label: mixLabel, icon: 'radio', run: () => startMix('album', album.id), stays: true }
 		);
 		if (analysisItem) list.push(analysisItem);
+		list.push({
+			kind: 'action',
+			label: coverState === 'busy' ? 'Looking for cover art…' : coverState === 'failed' ? 'Could not find track cover art' : 'Find cover art in tracks',
+			icon: 'refresh',
+			stays: true,
+			busy: coverState === 'busy',
+			disabled: coverState === 'busy',
+			run: () => refreshCover(album.id)
+		});
 		if (sharing) {
 			list.push({
 				kind: 'action',

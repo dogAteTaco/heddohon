@@ -11,6 +11,7 @@
 
 	let {
 		coverArt,
+		albumId = null,
 		alt = '',
 		size = 384,
 		/** Colour the surrounding glass from this cover. Costs one canvas read. */
@@ -27,6 +28,7 @@
 		launching = false
 	}: {
 		coverArt: string | null | undefined;
+		albumId?: string | null;
 		alt?: string;
 		size?: number;
 		radius?: string;
@@ -46,7 +48,7 @@
 		style:border-radius={radius}
 		style:view-transition-name={carrying ? `sleeve-art-${transitionId}` : undefined}
 	>
-		<Cover {coverArt} {alt} {size} {radius} layered={size >= 512} />
+		<Cover {coverArt} albumId={albumId ?? transitionId} {alt} {size} {radius} layered={size >= 512} />
 	</div>
 </div>
 

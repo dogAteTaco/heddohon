@@ -32,7 +32,8 @@ const handler: RequestHandler = async (event) => {
 	// viewer, so a hit is this account's own earlier fetch.
 	const scope = coverScope(session.account);
 
-	const hit = await readCover(scope, id, size);
+	const refresh = event.url.searchParams.has('refresh');
+	const hit = refresh ? null : await readCover(scope, id, size);
 	if (hit) {
 		const headers = cachedCoverHeaders(hit.contentType, hit.etag);
 		// Without this a browser revalidating after its max-age would be sent the
@@ -50,6 +51,10 @@ const handler: RequestHandler = async (event) => {
 	const response = await proxyMedia(event, 'cover', (media) =>
 		media.openCover(session.credential, id, size, req)
 	);
+	if (refresh) {
+		response.headers.set('cache-control', 'private, no-store');
+		return response;
+	}
 
 	/*
 	 * Cached on the way past.

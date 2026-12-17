@@ -26,11 +26,12 @@
 
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { coverUrl } from '#lib/client/format.ts';
+	import { albumCovers } from '#lib/client/album-cover.svelte.ts';
 	import Icon from './Icon.svelte';
 
 	let {
 		coverArt,
+		albumId = null,
 		source = null,
 		alt = '',
 		size = 256,
@@ -41,6 +42,7 @@
 		layered = false
 	}: {
 		coverArt: string | null | undefined;
+		albumId?: string | null;
 		/** A complete image URL when the cover is served through a shared-library proxy. */
 		source?: string | null;
 		alt?: string;
@@ -67,14 +69,14 @@
 	} = $props();
 
 	let failed = $state(false);
-	const src = $derived(source ?? coverUrl(coverArt, size));
+	const src = $derived(source ?? albumCovers.url(albumId, coverArt, size));
 	/*
 	 * Density descriptors, not widths, so the browser picks by the screen
 	 * alone. Widths would need a `sizes` hint in CSS pixels, and these covers
 	 * are cropped to fill a box whose height usually decides the detail needed,
 	 * which `sizes` cannot express.
 	 */
-	const srcset = $derived(hidpi && coverArt && !source ? `${src} 1x, ${coverUrl(coverArt, size * 2)} 2x` : undefined);
+	const srcset = $derived(hidpi && src && !source ? `${src} 1x, ${albumCovers.url(albumId, coverArt, size * 2)} 2x` : undefined);
 
 	/*
 	 * Arriving, and changing.

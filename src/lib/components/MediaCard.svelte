@@ -205,6 +205,7 @@
 		{:else}
 			<Sleeve
 				{coverArt}
+				albumId={album?.id}
 				size={384}
 				alt=""
 				{transitionId}

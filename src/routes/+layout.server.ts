@@ -7,6 +7,7 @@ import { customSchemes } from '#lib/server/schemes.ts';
 import { APP_VERSION } from '#lib/server/version.ts';
 import { memberParty } from '#lib/server/together.ts';
 import { ACTIVE_PARTY_COOKIE } from '#lib/server/together-guests.ts';
+import { countWishlist } from '#lib/server/wishlist.ts';
 
 export const load: LayoutServerLoad = async ({ locals, url, cookies }) => {
 	let cfg;
@@ -32,6 +33,7 @@ export const load: LayoutServerLoad = async ({ locals, url, cookies }) => {
 			ratings: false,
 			blacklisting: false,
 			backlogging: false,
+			wishlistCount: 0,
 			analysis: false,
 			account: null,
 			serverLabel: '',
@@ -76,6 +78,7 @@ export const load: LayoutServerLoad = async ({ locals, url, cookies }) => {
 		// Whether this music server can blacklist tracks and artists.
 		blacklisting: Boolean(session && backendFor(session.account.backend).setBlacklisted),
 		backlogging: Boolean(session && backendFor(session.account.backend).setBacklogged),
+		wishlistCount: session ? await countWishlist() : 0,
 		// Whether Track details asks for a song's tempo, key and loudness; see `/api/sound/[id]`.
 		analysis: cfg.analysis,
 		account: session?.account ?? null,

@@ -1,6 +1,11 @@
 import { error, json } from '@sveltejs/kit';
-import { addWishlistItem, moveWishlistItem, removeWishlistItem, WISHLIST_TYPES, type WishlistType } from '#lib/server/wishlist.ts';
+import { addWishlistItem, countWishlist, moveWishlistItem, removeWishlistItem, WISHLIST_TYPES, type WishlistType } from '#lib/server/wishlist.ts';
 import type { RequestHandler } from './$types';
+
+export const GET: RequestHandler = async ({ locals }) => {
+	if (!locals.session) error(401, 'Not signed in');
+	return json({ count: await countWishlist() }, { headers: { 'cache-control': 'no-store' } });
+};
 
 export const POST: RequestHandler = async ({ locals, request }) => {
 	if (!locals.session) error(401, 'Not signed in');

@@ -12,6 +12,42 @@
 		party
 	}: { appName: string; party?: boolean } = $props();
 
+	let wishlistCount = $state(page.data.wishlistCount);
+	let wishlistError = $state(false);
+
+	$effect(() => {
+		wishlistCount = page.data.wishlistCount;
+		const controller = new AbortController();
+		let inFlight = false;
+		async function refreshWishlist() {
+			if (inFlight) return;
+			inFlight = true;
+			try {
+				const response = await fetch('/api/wishlist', { signal: controller.signal, cache: 'no-store' });
+				if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
+				const result: { count: number } = await response.json();
+				if (!Number.isSafeInteger(result.count) || result.count < 0) throw new Error('Invalid wishlist count');
+				if (!controller.signal.aborted) {
+					wishlistCount = result.count;
+					wishlistError = false;
+				}
+			} catch {
+				if (!controller.signal.aborted) wishlistError = true;
+			} finally {
+				inFlight = false;
+			}
+		}
+		const refresh = () => void refreshWishlist();
+		refresh();
+		const timer = setInterval(refresh, 30_000);
+		window.addEventListener('focus', refresh);
+		return () => {
+			controller.abort();
+			clearInterval(timer);
+			window.removeEventListener('focus', refresh);
+		};
+	});
+
 	type Link = {
 		href: string;
 		label: string;
@@ -150,7 +186,10 @@
 							aria-current={active ? 'page' : undefined}
 						>
 							<Icon name={link.icon} size={19} />
-							<span class="hh-visually-hidden">{link.label}</span>
+							<span class="hh-visually-hidden">{link.label}{link.href === '/wishlist' && wishlistCount > 0 ? `, ${wishlistCount} item${wishlistCount === 1 ? '' : 's'}` : ''}</span>
+							{#if link.href === '/wishlist' && wishlistCount > 0}
+								<span class="count hh-numeric" aria-hidden="true">{wishlistCount}</span>
+							{/if}
 						</a>
 					</Tip>
 				</li>
@@ -204,6 +243,7 @@
 		</div>
 	</Tip>
 </nav>
+{#if wishlistError}<span class="hh-visually-hidden" role="status">Could not refresh the wishlist count.</span>{/if}
 
 <style>
 	.rail {
@@ -307,6 +347,20 @@
 		height: 0.45rem;
 		border-radius: 50%;
 		background: var(--accent);
+	}
+
+	.count {
+		position: absolute;
+		top: 0.3rem;
+		right: 0.25rem;
+		min-width: 1.05rem;
+		padding: 0 0.2rem;
+		border-radius: 999px;
+		background: var(--accent);
+		color: var(--accent-contrast);
+		font-size: 0.6875rem;
+		line-height: 1.05rem;
+		text-align: center;
 	}
 
 	.link:hover {

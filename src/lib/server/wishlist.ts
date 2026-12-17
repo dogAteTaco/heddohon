@@ -21,6 +21,12 @@ export async function listWishlist(): Promise<WishlistItem[]> {
 	);
 }
 
+export async function countWishlist(): Promise<number> {
+	const row = await (await store()).get<{ count: number | string }>('SELECT COUNT(*) AS count FROM wishlist');
+	if (!row) throw new Error('Could not count wishlist items');
+	return Number(row.count);
+}
+
 export async function addWishlistItem(item: Omit<WishlistItem, 'id' | 'created_at'>): Promise<boolean> {
 	const id = randomUUID();
 	const created = Date.now();

@@ -4,7 +4,7 @@ import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit/hooks'
 import { building, version } from '$app/env';
 import { resolveSession } from '#lib/server/auth.ts';
 import { hasSecondFactor } from '#lib/server/twofactor.ts';
-import { getSettings, defaultSettings, groundOf } from '#lib/server/settings.ts';
+import { getSettings, defaultSettings, groundOf, pageSettings } from '#lib/server/settings.ts';
 import { colourStyle } from '#lib/server/schemes.ts';
 import { ConfigError, SetupRequired, config } from '#lib/server/config.ts';
 import { announceSetup, forgetPending } from '#lib/server/setup.ts';
@@ -501,9 +501,8 @@ const handleRequest: Handle = async ({ event, resolve }) => {
 		return sealedRedirect(event, '/settings?tab=security');
 	}
 
-	// Without an account (sign-in, a shared link) the page is drawn from the
-	// deployment's defaults.
-	const shown = event.locals.settings ?? defaultSettings();
+	// Shared links open in Liquid for a visitor without an account.
+	const shown = pageSettings(event.locals.settings, event.url.pathname);
 	const theme = shown.theme;
 	const response = await resolve(event, {
 		// The theme is known on the server, so the first byte of HTML carries the

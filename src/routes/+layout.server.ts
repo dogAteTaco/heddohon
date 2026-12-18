@@ -2,7 +2,7 @@ import type { LayoutServerLoad } from './$types';
 import { backendFor } from '#lib/server/backends/index.ts';
 import { SetupRequired, config } from '#lib/server/config.ts';
 import { radioEnabled } from '#lib/server/radio.ts';
-import { defaultSettings, shippedSettings } from '#lib/server/settings.ts';
+import { pageSettings, shippedSettings } from '#lib/server/settings.ts';
 import { customSchemes } from '#lib/server/schemes.ts';
 import { APP_VERSION } from '#lib/server/version.ts';
 import { memberParty } from '#lib/server/together.ts';
@@ -86,7 +86,7 @@ export const load: LayoutServerLoad = async ({ locals, url, cookies }) => {
 		// The upstream URL is never included — the browser only learns the label.
 		serverLabel:
 			cfg.upstreams.find((upstream) => upstream.kind === session?.account.backend)?.label ?? '',
-		settings: locals.settings ?? defaultSettings(),
+		settings: pageSettings(locals.settings, url.pathname),
 		// Colour schemes from files, each offered under the theme it colours.
 		customSchemes: customSchemes().map(({ id, name, base }) => ({ id, name, base })),
 		sessionExpiresAt: session?.expiresAt ?? null,

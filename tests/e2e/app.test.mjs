@@ -515,6 +515,7 @@ describe('settings', () => {
 		mkdirSync(join(dataDir, 'themes'));
 		const write = (id, body) => writeFileSync(join(dataDir, 'themes', `${id}.json`), JSON.stringify({ heddohon: 2, ...body }));
 		write('harbour', { name: 'Harbour', base: 'liquid', ground: '#0d1117', raised: '#1c2128', foreground: '#f0f3f6', accent: '#58a6ff' });
+		write('artwork-liquid', { name: 'Artwork liquid', base: 'liquid', ground: '#0d1117', raised: '#1c2128', foreground: '#f0f3f6', accent: 'artwork' });
 		write('linen', { name: 'Linen', base: 'paper', ground: '#f6f1e7', raised: '#fffdf8', foreground: '#1f1a14' });
 		write('amber-crt', { name: 'Amber CRT', base: 'phosphor', ground: '#0c0a06', raised: '#1a160d', foreground: '#ffd28a' });
 		write('dark-paper', { name: 'Dark paper', base: 'paper', ground: '#101010', raised: '#202020', foreground: '#f0f0f0' });
@@ -545,6 +546,8 @@ describe('settings', () => {
 			const harbour = style.match(/\[data-scheme='harbour'\] \{([^}]*)\}/)?.[1] ?? '';
 			assert.match(harbour, /--accent: #[0-9a-f]{6};/);
 			assert.match(harbour, /--accent-contrast: #[0-9a-f]{6};/);
+			assert.match(harbour, /--liquid-panel-tint: var\(--accent\);/);
+			assert.match(style.match(/\[data-scheme='artwork-liquid'\] \{([^}]*)\}/)?.[1] ?? '', /--liquid-panel-tint: initial;/);
 			assert.doesNotMatch(style.match(/\[data-scheme='linen'\] \{([^}]*)\}/)?.[1] ?? '', /--accent:/);
 			assert.doesNotMatch(style, /dark-paper|no-base|faint-text/);
 

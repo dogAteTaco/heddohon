@@ -8,10 +8,89 @@
  */
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
+import { startApp } from '../e2e/harness.mjs';
 import { silentWav } from '../e2e/mocks.mjs';
-import { subsonic, app, browser, context, select, pick, autosaved, optionsOf, shown, watchedPage, setUpSuite } from './suite.mjs';
+import { subsonic, jellyfin, app, browser, context, select, pick, autosaved, optionsOf, shown, watchedPage, setUpSuite } from './suite.mjs';
 
 setUpSuite();
+
+test('a signed-out song link uses Liquid even when the deployment defaults to Terminal', async () => {
+	const server = await startApp({ subsonicUrl: subsonic.url, jellyfinUrl: jellyfin.url, env: { HEDDOHON_DEFAULT_THEME: 'terminal', HEDDOHON_REMOTE_CONTROL: 'false' } });
+	const owner = await browser.newContext();
+	const guest = await browser.newContext();
+	try {
+		const login = await owner.request.post(`${server.url}/login`, {
+			form: { username: 'testuser', password: 'testpass', backend: 'subsonic', next: '/' },
+			headers: { origin: server.url, accept: 'text/html' },
+			maxRedirects: 0
+		});
+		assert.equal(login.status(), 303);
+		const created = await owner.request.post(`${server.url}/api/shares`, {
+			data: { kind: 'song', id: 's1a', days: 1 },
+			headers: { origin: server.url }
+		});
+		assert.equal(created.status(), 200);
+		const { path } = await created.json();
+		const page = await guest.newPage();
+		const response = await page.goto(server.url + path, { waitUntil: 'networkidle' });
+		assert.match(await response.text(), /data-theme="dark"/);
+		assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+
+		const signedInPage = await owner.newPage();
+		await signedInPage.goto(server.url + path, { waitUntil: 'networkidle' });
+		assert.equal(await signedInPage.locator('html').getAttribute('data-theme'), 'terminal');
+	} finally {
+		await guest.close();
+		await owner.close();
+		await server.stop();
+	}
+});
+
+test('Liquid sidebars use the fixed accent or the artwork tint in both crossfade layers', async () => {
+	const { page, problems } = await watchedPage();
+	try {
+		await page.goto(`${app.url}/albums/al1`, { waitUntil: 'networkidle' });
+		const result = await page.evaluate(() => {
+			const root = document.documentElement;
+			const panels = [...document.querySelectorAll('.rail.hh-tint-morph, .panel.hh-tint-morph')];
+			root.style.setProperty('--glass-tint', '10%');
+			root.style.setProperty('--accent', 'rgb(180, 90, 210)');
+			for (const panel of panels) {
+				panel.style.setProperty('--tint-a-h', '120');
+				panel.style.setProperty('--tint-a-s', '80%');
+				panel.style.setProperty('--tint-a-l', '45%');
+				panel.style.setProperty('--tint-b-h', '20');
+				panel.style.setProperty('--tint-b-s', '70%');
+				panel.style.setProperty('--tint-b-l', '50%');
+			}
+			const read = () => panels.flatMap((panel) =>
+				['::before', '::after'].map((pseudo) => getComputedStyle(panel, pseudo).backgroundColor));
+			const expected = (colour) => {
+				const probe = document.createElement('div');
+				probe.style.backgroundColor = `color-mix(in srgb, ${colour} 10%, transparent)`;
+				document.body.append(probe);
+				const value = getComputedStyle(probe).backgroundColor;
+				probe.remove();
+				return value;
+			};
+			root.style.setProperty('--liquid-panel-tint', 'var(--accent)');
+			const fixed = read();
+			root.style.setProperty('--liquid-panel-tint', 'initial');
+			return {
+				fixed,
+				artwork: read(),
+				fixedColor: expected('rgb(180, 90, 210)'),
+				firstColor: expected('hsl(120 80% 45%)'),
+				secondColor: expected('hsl(20 70% 50%)')
+			};
+		});
+		assert.deepEqual(result.fixed, Array(4).fill(result.fixedColor));
+		assert.deepEqual(result.artwork, [result.firstColor, result.secondColor, result.firstColor, result.secondColor]);
+	} finally {
+		await page.close();
+	}
+	assert.deepEqual(problems, []);
+});
 
 describe('Terminal theme', () => {
 	/*

@@ -27,8 +27,9 @@
  * three the file gives `ground`, `raised` and `foreground` (and may give
  * `text`, `positive`, `danger` and `accent`, a colour or `artwork`), and the
  * theme keeps its layout, shapes, glass and glow: only its 18 colours come
- * from the file (`paletteScheme`). Paper takes a light ground and the others a
- * dark one.
+ * from the file (`paletteScheme`). Liquid's panel tint follows a fixed accent,
+ * or the artwork when the accent is `artwork`. Paper takes a light ground and
+ * the others a dark one.
  *
  * Such a file may state any colour that is otherwise made from those:
  * `surface`, `sunken`, `hover`, `active`, the `muted` and `faint` tones, the
@@ -328,7 +329,7 @@ function paletteScheme(
 	const positive = fixed(colourAt(raw, 'positive', light ? '#2f7d4f' : '#7fc8a9'));
 	const danger = fixed(colourAt(raw, 'danger', light ? '#b3323d' : '#e0777f'));
 
-	let accent = '';
+	let accent = base === 'dark' && !own ? '\n\t--liquid-panel-tint: initial;' : '';
 	if (raw.accent !== undefined && raw.accent !== 'artwork') {
 		const shown = fixed(colourAt(raw, 'accent'));
 		const label = contrast(ground, shown) >= contrast(foreground, shown) ? ground : foreground;
@@ -339,7 +340,7 @@ function paletteScheme(
 	--accent: ${shown};
 	--accent-strong: ${mix(shown, toward, 0.3)};
 	--accent-quiet: ${mix(ground, shown, 0.3)};
-	--accent-contrast: ${label};
+	--accent-contrast: ${label};${base === 'dark' ? '\n\t--liquid-panel-tint: var(--accent);' : ''}
 	--art-h: ${hue(shown)} !important;
 	--art-s: 40% !important;
 	--art-l: 52% !important;`;

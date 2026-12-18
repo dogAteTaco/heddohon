@@ -289,8 +289,7 @@ const DEFAULT_SETTINGS: UserSettings = {
 
 /**
  * What an account that has saved nothing is given: the defaults above, in the
- * theme the deployment starts accounts in (`HEDDOHON_DEFAULT_THEME`). Pages
- * without an account are drawn from it too.
+ * theme the deployment starts accounts in (`HEDDOHON_DEFAULT_THEME`).
  */
 /**
  * The settings as shipped, with no deployment behind them: for the setup
@@ -302,6 +301,11 @@ export function shippedSettings(): UserSettings {
 
 export function defaultSettings(): UserSettings {
 	return { ...DEFAULT_SETTINGS, theme: config().defaultTheme };
+}
+
+/** A signed-out share uses Liquid; signed-in visitors keep their own settings. */
+export function pageSettings(settings: UserSettings | null, pathname: string): UserSettings {
+	return settings ?? (pathname.startsWith('/share/') ? shippedSettings() : defaultSettings());
 }
 
 /**

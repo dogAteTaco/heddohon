@@ -32,9 +32,16 @@
 		const name = newName.trim();
 		if (name) void playlistPicker.createWith(name);
 	}
+
+	function closed() {
+		if (dialog?.open) return;
+		const target = playlistPicker.request?.returnFocus;
+		playlistPicker.close();
+		if (target?.isConnected) target.focus({ preventScroll: true });
+	}
 </script>
 
-<dialog bind:this={dialog} use:dismissOnBackdrop={() => playlistPicker.close()} onclose={() => playlistPicker.close()} class="picker hh-glass">
+<dialog bind:this={dialog} use:dismissOnBackdrop={() => playlistPicker.close()} onclose={closed} class="picker hh-glass">
 	{#if playlistPicker.request}
 		<header>
 			<h2 class="hh-clamp-2">Add “{playlistPicker.request.label}” to a playlist</h2>

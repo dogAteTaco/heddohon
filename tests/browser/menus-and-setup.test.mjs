@@ -43,6 +43,39 @@ describe('the menu on a right click', () => {
 		assert.deepEqual(problems, []);
 	});
 
+	test('closing the playlist picker returns focus to search, without affecting other pages', async () => {
+		const { page, problems } = await watchedPage();
+		try {
+			await page.goto(app.url + '/search?q=Song%201a', { waitUntil: 'networkidle' });
+			const search = page.getByRole('searchbox', { name: 'Search your library' });
+			const row = page.locator('.track', { hasText: 'Song 1a' }).first();
+			const dialog = page.locator('dialog.picker');
+			const open = () => row.getByRole('button', { name: 'Add Song 1a to a playlist' }).click();
+			const focused = () => page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Search your library');
+
+			await open();
+			await dialog.getByRole('button', { name: 'Close' }).click();
+			await focused();
+			await open();
+			await page.keyboard.press('Escape');
+			await focused();
+			await row.locator('.title').click({ button: 'right' });
+			await item(page, 'Add to playlist…').click();
+			await page.mouse.click(2, 2);
+			await focused();
+			assert.equal(await search.inputValue(), 'Song 1a');
+
+			await page.goto(app.url + '/albums/al1', { waitUntil: 'networkidle' });
+			const opener = page.locator('.track').first().getByRole('button', { name: 'Add Song 1a to a playlist' });
+			await opener.click();
+			await page.keyboard.press('Escape');
+			await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Add Song 1a to a playlist');
+		} finally {
+			await page.close();
+		}
+		assert.deepEqual(problems, []);
+	});
+
 	test('an album cover can be refreshed from its tracks without using the cached image', async () => {
 		const { page, problems } = await watchedPage();
 		subsonic.state.coverColors.set('al-19', [30, 30, 30]);

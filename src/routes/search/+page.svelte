@@ -9,6 +9,7 @@
 	import TrackList from '#lib/components/TrackList.svelte';
 	import Switch from '#lib/components/Switch.svelte';
 	import { playContainer } from '#lib/client/actions.ts';
+	import { playlistPicker } from '#lib/client/playlists.svelte.ts';
 	import type { PageData } from './$types';
 	import Rise from '#lib/components/Rise.svelte';
 
@@ -36,6 +37,8 @@
 	$effect(() => {
 		input?.focus();
 	});
+
+	$effect(() => playlistPicker.setFocusTarget(() => input));
 
 	/** Debounced, so typing does not send a request per character, and pushed through the URL, so back/forward move between searches. */
 	function onInput() {

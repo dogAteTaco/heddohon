@@ -12,6 +12,7 @@ interface AddRequest {
 	songIds: string[];
 	/** What the user thinks they are adding, for the dialog's heading. */
 	label: string;
+	returnFocus: HTMLElement | null;
 }
 
 async function send(url: string, method: string, body?: unknown): Promise<unknown> {
@@ -120,11 +121,20 @@ class PlaylistPicker {
 	 */
 	visible = $state(false);
 	#clearTimer: ReturnType<typeof setTimeout> | undefined;
+	#focusTarget: (() => HTMLElement | null) | null = null;
 
-	open(songIds: string[], label: string) {
+	/** Sets the default focus target while a page is mounted. */
+	setFocusTarget(target: () => HTMLElement | null): () => void {
+		this.#focusTarget = target;
+		return () => {
+			if (this.#focusTarget === target) this.#focusTarget = null;
+		};
+	}
+
+	open(songIds: string[], label: string, returnFocus?: HTMLElement | null) {
 		if (songIds.length === 0) return;
 		clearTimeout(this.#clearTimer);
-		this.request = { songIds, label };
+		this.request = { songIds, label, returnFocus: returnFocus === undefined ? this.#focusTarget?.() ?? null : returnFocus };
 		this.error = null;
 		this.done = null;
 		this.visible = true;
@@ -186,9 +196,10 @@ class PlaylistPicker {
 export const playlistPicker = new PlaylistPicker();
 
 /** Convenience for the common call site: a row, an album, the queue. */
-export function addSongsToPlaylist(songs: Song[], label: string) {
+export function addSongsToPlaylist(songs: Song[], label: string, returnFocus?: HTMLElement | null) {
 	playlistPicker.open(
 		songs.map((song) => song.id),
-		label
+		label,
+		returnFocus
 	);
 }

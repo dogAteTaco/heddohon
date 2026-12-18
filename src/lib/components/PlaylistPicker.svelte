@@ -5,6 +5,7 @@
 	 * hundreds of requests for the same list.
 	 */
 	import { playlistPicker } from '#lib/client/playlists.svelte.ts';
+	import { dismissOnBackdrop } from '#lib/client/dialog-backdrop.ts';
 	import { formatLongDuration } from '#lib/client/format.ts';
 	import Icon from './Icon.svelte';
 	import { slide } from 'svelte/transition';
@@ -33,7 +34,7 @@
 	}
 </script>
 
-<dialog bind:this={dialog} onclose={() => playlistPicker.close()} class="picker hh-glass">
+<dialog bind:this={dialog} use:dismissOnBackdrop={() => playlistPicker.close()} onclose={() => playlistPicker.close()} class="picker hh-glass">
 	{#if playlistPicker.request}
 		<header>
 			<h2 class="hh-clamp-2">Add “{playlistPicker.request.label}” to a playlist</h2>

@@ -211,6 +211,8 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 		alikeAsked: null,
 		/** The songs in playlist `pl1`, in order; `createPlaylist` with its id replaces them. */
 		playlistEntries: ['s1a', 's2a'],
+		/** Each newly created playlist and its initial tracks. */
+		playlistCreates: [],
 		/** Each `updatePlaylist` call's playlist, songs added and positions removed, in order. Answered with success and applied to nothing. */
 		playlistUpdates: [],
 		/** The last Subsonic call, and whether it came as a form POST. */
@@ -855,6 +857,11 @@ export async function startSubsonic({ artistCount = 250 } = {}) {
 			// With a `playlistId`, the playlist's entries replaced by the `songId`s
 			// given, in their order, as Navidrome does.
 			case 'createPlaylist': {
+				if (!p.has('playlistId')) {
+					const name = p.get('name');
+					state.playlistCreates.push({ name, songs: p.getAll('songId') });
+					return send(ok({ playlist: { id: 'pl-created', name } }));
+				}
 				if (p.get('playlistId') !== 'pl1') return send(failed(70, 'Playlist not found'));
 				state.playlistEntries = p.getAll('songId');
 				return send(ok({}));

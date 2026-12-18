@@ -7,6 +7,7 @@
 	import type { WishlistItem, WishlistType } from '#lib/server/wishlist.ts';
 	import type { PageData } from './$types';
 	import Select from '#lib/components/Select.svelte';
+	import { dismissOnBackdrop } from '#lib/client/dialog-backdrop.ts';
 
 	let { data }: { data: PageData } = $props();
 	const tabs: { value: WishlistType; label: string }[] = [
@@ -162,7 +163,7 @@
 	{/if}
 </div>
 
-<dialog bind:this={addDialog} class="modal hh-glass hh-glass--deep" aria-labelledby="add-title" oncancel={(event) => { if (busy) event.preventDefault(); }} onclose={resetForm}>
+<dialog bind:this={addDialog} use:dismissOnBackdrop={() => { if (!busy) addDialog?.close(); }} class="modal hh-glass hh-glass--deep" aria-labelledby="add-title" oncancel={(event) => { if (busy) event.preventDefault(); }} onclose={resetForm}>
 	<form onsubmit={(event) => { event.preventDefault(); void add(); }}>
 		<header class="modal-header">
 			<h2 id="add-title">Add to wishlist</h2>
@@ -186,7 +187,7 @@
 	</form>
 </dialog>
 
-<dialog bind:this={removeDialog} class="modal hh-glass hh-glass--deep" aria-labelledby="remove-title" oncancel={(event) => { if (busy) event.preventDefault(); }} onclose={() => { message = ''; }}>
+<dialog bind:this={removeDialog} use:dismissOnBackdrop={() => { if (!busy) removeDialog?.close(); }} class="modal hh-glass hh-glass--deep" aria-labelledby="remove-title" oncancel={(event) => { if (busy) event.preventDefault(); }} onclose={() => { message = ''; }}>
 	<form onsubmit={(event) => { event.preventDefault(); void remove(); }}>
 		<h2 id="remove-title">Remove from wishlist?</h2>
 		<p>Remove {selected?.name} from the shared wishlist?</p>

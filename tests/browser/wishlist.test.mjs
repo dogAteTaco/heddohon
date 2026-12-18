@@ -18,7 +18,8 @@ test('wishlist dialog resets and rows can be reordered and removed', async () =>
 		await dialog.getByLabel('Name').fill('Discard me');
 		await dialog.getByLabel('Type').selectOption('album');
 		await dialog.getByLabel('Artist').fill('Discarded artist');
-		await dialog.getByRole('button', { name: 'Close' }).click();
+		await page.mouse.click(2, 2);
+		await dialog.waitFor({ state: 'hidden' });
 		await page.getByRole('button', { name: 'Add item', exact: true }).click();
 		assert.equal(await dialog.getByLabel('Name').inputValue(), '');
 		assert.equal(await dialog.getByLabel('Type').inputValue(), 'unassigned');
@@ -50,7 +51,8 @@ test('wishlist dialog resets and rows can be reordered and removed', async () =>
 
 		await page.getByRole('button', { name: 'Remove Second track' }).click();
 		dialog = page.getByRole('dialog', { name: 'Remove from wishlist?' });
-		await dialog.getByRole('button', { name: 'Cancel' }).click();
+		await page.mouse.click(2, 2);
+		await dialog.waitFor({ state: 'hidden' });
 		assert.equal(await page.getByText('Second track', { exact: true }).count(), 1);
 		await page.getByRole('button', { name: 'Remove Second track' }).click();
 		await dialog.getByRole('button', { name: 'Remove', exact: true }).click();

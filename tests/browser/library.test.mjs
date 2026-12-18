@@ -418,7 +418,18 @@ describe('blacklists', () => {
 			assert.match(await blacklistedTrack.getAttribute('class'), /\bblacklisted\b/);
 			assert.equal(await blacklistedTrack.getByRole('button', { name: 'Play Song 5a' }).isDisabled(), false);
 			assert.equal(await blacklistedTrack.getByRole('button', { name: 'Add blacklisted Song 5a to the queue anyway' }).isDisabled(), false);
-			assert.equal(await blacklistedTrack.getByRole('button', { name: 'Add Song 5a to a playlist' }).isDisabled(), true);
+			const addToPlaylist = blacklistedTrack.getByRole('button', { name: 'Add Song 5a to a playlist' });
+			assert.equal(await addToPlaylist.isDisabled(), false);
+			await blacklistedTrack.hover();
+			await addToPlaylist.click();
+			const picker = page.locator('dialog[open].picker');
+			await picker.getByRole('button', { name: /Mock Playlist/ }).click();
+			await picker.getByRole('status').waitFor();
+			assert.deepEqual(subsonic.state.playlistUpdates.at(-1).add, ['s5a']);
+			await picker.getByRole('button', { name: 'Close' }).click();
+			await blacklistedTrack.locator('.title').click({ button: 'right' });
+			assert.equal(await page.getByRole('menuitem', { name: 'Add to playlist…' }).isDisabled(), false);
+			await page.keyboard.press('Escape');
 			const queuedBlacklistedTrack = page.waitForRequest((request) => {
 				if (new URL(request.url()).pathname !== '/api/play-state' || request.method() !== 'PUT') return false;
 				return JSON.parse(request.postData() ?? '{}').songIds?.includes('s5a') === true;
@@ -445,6 +456,22 @@ describe('blacklists', () => {
 				).json()).songs.map((song) => song.id)
 			);
 			assert.equal(availableAlbumTracks.length, 0, 'a blacklisted album remained in default queue results');
+			const playlistAlbumTracks = await page.evaluate(async () =>
+				(await (
+					await fetch('/api/tracks', {
+						method: 'POST',
+						headers: { 'content-type': 'application/json' },
+						body: JSON.stringify({ source: 'album', id: 'al5', includeBlacklisted: true })
+					})
+				).json()).songs.map((song) => song.id)
+			);
+			assert.deepEqual(playlistAlbumTracks, ['s5a', 's5b']);
+			await page.locator('.hero .art').first().click({ button: 'right' });
+			await page.getByRole('menuitem', { name: 'Add to playlist…' }).click();
+			await picker.getByRole('button', { name: /Mock Playlist/ }).click();
+			await picker.getByRole('status').waitFor();
+			assert.deepEqual(subsonic.state.playlistUpdates.at(-1).add, ['s5a', 's5b']);
+			await picker.getByRole('button', { name: 'Close' }).click();
 			const overrideAlbumTracks = await page.evaluate(async () =>
 				(await (
 					await fetch('/api/tracks', {
@@ -488,16 +515,18 @@ describe('blacklists', () => {
 				const add = await fetch('/api/playlists/pl1/tracks', {
 					method: 'POST',
 					headers,
-					body: JSON.stringify({ songIds: ['s5a'] })
+					body: JSON.stringify({ songIds: ['s5a', 's7a'] })
 				});
 				const create = await fetch('/api/playlists', {
 					method: 'POST',
 					headers,
-					body: JSON.stringify({ name: 'Blacklisted test', songIds: ['s5a'] })
+					body: JSON.stringify({ name: 'Blacklisted test', songIds: ['s5a', 's7a'] })
 				});
 				return [add.status, create.status];
 			});
-			assert.deepEqual(playlistStatuses, [409, 409], 'playlist APIs accepted a blacklisted track');
+			assert.deepEqual(playlistStatuses, [200, 201], 'playlist APIs rejected blacklisted tracks');
+			assert.deepEqual(subsonic.state.playlistUpdates.at(-1).add, ['s5a', 's7a']);
+			assert.deepEqual(subsonic.state.playlistCreates.at(-1), { name: 'Blacklisted test', songs: ['s5a', 's7a'] });
 			await page.goto(app.url + '/search?q=Song%205a', { waitUntil: 'networkidle' });
 			assert.equal(await page.locator('main .track', { hasText: 'Song 5a' }).count(), 0);
 			await page.locator('.blacklisted-toggle [role="switch"]').click();
@@ -529,6 +558,8 @@ describe('blacklists', () => {
 			}, { items: [...blacklist, { id: 'al5', kind: 'album' }], hideBlacklisted: previousHide });
 			subsonic.state.blacklisted.clear();
 			subsonic.state.blacklistCalls.length = 0;
+			subsonic.state.playlistUpdates.length = 0;
+			subsonic.state.playlistCreates.length = 0;
 			await page.close();
 		}
 		assert.deepEqual(problems, []);

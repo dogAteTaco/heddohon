@@ -39,6 +39,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		part?: unknown;
 		of?: unknown;
 		overrideKind?: unknown;
+		includeBlacklisted?: unknown;
 	} | null;
 
 	const source = body?.source;
@@ -176,7 +177,9 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 				: source === 'artist' && body?.overrideKind === 'artist'
 					? 'artist'
 					: undefined;
-		songs = excludingBlacklistedSongs(songs, blacklistedArtists, override, override ? id! : undefined);
+		if (source !== 'album' || body?.includeBlacklisted !== true) {
+			songs = excludingBlacklistedSongs(songs, blacklistedArtists, override, override ? id! : undefined);
+		}
 		if (override === 'artist') {
 			songs = songs.map((song) =>
 				song.artistId === id ? { ...song, blockedByArtistBlacklist: false } : song

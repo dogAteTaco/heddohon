@@ -406,6 +406,8 @@ describe('playback on another browser', () => {
 			await viewer.goto(remoteApp.url + '/', { waitUntil: 'load' });
 			await viewer.locator('nav.rail button.trigger.rail').click();
 			await viewer.locator('dialog.party-dialog').getByText(/No listening party is live right now/).waitFor();
+			await viewer.mouse.click(2, 2);
+			await viewer.waitForFunction(() => !document.querySelector('dialog.party-dialog')?.open);
 		} finally {
 			if (partyStarted) {
 				await hostPage.context().request.delete(`${remoteApp.url}/api/together`, {

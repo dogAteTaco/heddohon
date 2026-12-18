@@ -12,6 +12,7 @@
 	import { browser } from '$app/env';
 	import { page } from '$app/state';
 	import { shareComposer, SHARE_LIFETIMES } from '#lib/client/share.svelte.ts';
+	import { dismissOnBackdrop } from '#lib/client/dialog-backdrop.ts';
 	import { together } from '#lib/client/together.svelte.ts';
 	import Cover from './Cover.svelte';
 	import Icon from './Icon.svelte';
@@ -49,7 +50,7 @@
 <dialog
 	bind:this={dialog}
 	onclose={() => shareComposer.close()}
-	onclick={(event) => { if (event.target === dialog) shareComposer.close(); }}
+	use:dismissOnBackdrop={() => shareComposer.close()}
 	class="share hh-glass hh-glass--deep"
 	aria-labelledby="share-title"
 >

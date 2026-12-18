@@ -2,6 +2,7 @@
 	import { refreshAll } from '$app/navigation';
 	import type { PageSettings, ProfileView } from '#lib/server/profilepage.ts';
 	import { listeners } from '#lib/client/listeners.svelte.ts';
+	import { dismissOnBackdrop } from '#lib/client/dialog-backdrop.ts';
 	import Cover from './Cover.svelte';
 	import Icon from './Icon.svelte';
 	import Check from './Check.svelte';
@@ -186,7 +187,7 @@
 	}
 </script>
 
-<dialog bind:this={dialog} onclose={() => (open = false)} class="editor hh-glass" aria-labelledby="profile-editor-title">
+<dialog bind:this={dialog} use:dismissOnBackdrop={() => (open = false)} onclose={() => (open = false)} class="editor hh-glass" aria-labelledby="profile-editor-title">
 	<header>
 		<div>
 			<h2 id="profile-editor-title">Edit your profile</h2>

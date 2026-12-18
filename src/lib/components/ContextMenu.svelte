@@ -13,7 +13,7 @@
 	import type { Song } from '#lib/types.ts';
 	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { fetchTracks, playContainer, playInstantMix, queueContainer } from '#lib/client/actions.ts';
+	import { fetchAlbumForPlaylist, fetchTracks, playContainer, playInstantMix, queueContainer } from '#lib/client/actions.ts';
 	import { contextMenu } from '#lib/client/context-menu.svelte.ts';
 	import { isStarred, setStarred } from '#lib/client/favourites.svelte.ts';
 	import { isBlacklisted, setBlacklisted, type BlacklistKind } from '#lib/client/blacklist.svelte.ts';
@@ -401,8 +401,7 @@
 						kind: 'action',
 						label: 'Add to playlist…',
 						icon: 'plus',
-						run: () => addSongsToPlaylist([song], song.title),
-						disabled: blockedSong
+						run: () => addSongsToPlaylist([song], song.title)
 					},
 					{
 						kind: 'action',
@@ -508,7 +507,7 @@
 				kind: 'action',
 				label: 'Add to playlist…',
 				icon: 'plus',
-				run: () => withTracks('album', album.id, (songs) => addSongsToPlaylist(songs, album.name))
+				run: async () => addSongsToPlaylist(await fetchAlbumForPlaylist(album.id), album.name)
 			},
 			...(starred === null
 				? []

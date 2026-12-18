@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
+	import { dismissOnBackdrop } from '#lib/client/dialog-backdrop.ts';
 	import Icon from './Icon.svelte';
 
 	let { variant = 'rail' }: { variant?: 'rail' | 'inline' } = $props();
@@ -91,7 +92,7 @@
 
 <p id="live-party-status-{variant}" class="hh-visually-hidden" role="status">{loadError ?? ''}</p>
 
-<dialog bind:this={dialog} class="party-dialog hh-glass" aria-labelledby="join-party-title-{variant}">
+<dialog bind:this={dialog} use:dismissOnBackdrop={() => dialog?.close()} class="party-dialog hh-glass" aria-labelledby="join-party-title-{variant}">
 	<header>
 		<h2 id="join-party-title-{variant}">Join a listening party</h2>
 		<form method="dialog">

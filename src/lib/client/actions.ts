@@ -30,6 +30,11 @@ export async function fetchTracks(
 	return (await requestTracks({ source, id, limit }, override)).songs;
 }
 
+/** Fetches all tracks when copying an album to a playlist, including blacklisted tracks. */
+export async function fetchAlbumForPlaylist(id: string): Promise<Song[]> {
+	return (await requestTracks({ source: 'album', id, includeBlacklisted: true })).songs;
+}
+
 export async function playContainer(source: Source, id?: string, startAt = 0) {
 	if (source === 'artist' && id) return playArtist(id);
 	const songs = await fetchTracks(source, id);

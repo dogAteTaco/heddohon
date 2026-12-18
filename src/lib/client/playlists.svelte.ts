@@ -6,7 +6,6 @@
  * playlist list.
  */
 import type { Playlist, Song } from '#lib/types.ts';
-import { isBlacklisted } from './blacklist.svelte.ts';
 import type { SmartRules } from '#lib/smartrules.ts';
 
 interface AddRequest {
@@ -188,11 +187,6 @@ export const playlistPicker = new PlaylistPicker();
 
 /** Convenience for the common call site: a row, an album, the queue. */
 export function addSongsToPlaylist(songs: Song[], label: string) {
-	songs = songs.filter(
-		(song) =>
-			song.blockedByParentBlacklist !== true &&
-			!isBlacklisted('song', song.id, song.blacklisted)
-	);
 	playlistPicker.open(
 		songs.map((song) => song.id),
 		label

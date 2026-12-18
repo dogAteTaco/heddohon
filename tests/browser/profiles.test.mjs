@@ -71,6 +71,11 @@ test('an album is picked and the page listed, and another account sees it under 
 	await heading.waitFor({ state: 'hidden' });
 	await edit.click();
 	assert.equal(await owner.page.getByRole('textbox', { name: /Bio/ }).inputValue(), '');
+	await owner.page.getByRole('textbox', { name: /Bio/ }).fill('Also not kept.');
+	await owner.page.mouse.click(2, 2);
+	await heading.waitFor({ state: 'hidden' });
+	await edit.click();
+	assert.equal(await owner.page.getByRole('textbox', { name: /Bio/ }).inputValue(), '');
 
 	await owner.page.getByLabel('Search for an album').fill('Album');
 	await owner.page.getByRole('button', { name: /Album 3/ }).click();

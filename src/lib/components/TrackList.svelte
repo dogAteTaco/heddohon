@@ -445,13 +445,13 @@
 							<button
 								class="row-action"
 								data-select-skip
-								disabled={blockedSong || addingSongId !== null || addedSongIds.has(song.id)}
+								disabled={addingSongId !== null || addedSongIds.has(song.id)}
 								onclick={(event) => {
 									event.stopPropagation();
 									onadd?.(song);
 								}}
 								aria-label="{addedSongIds.has(song.id) ? 'Added' : addingSongId === song.id ? 'Adding' : 'Add'} {song.title} to this playlist"
-								title={blockedSong ? 'Blacklisted tracks cannot be added to playlists' : addedSongIds.has(song.id) ? 'Already added' : addingSongId === song.id ? 'Adding to playlist' : 'Add to playlist'}
+								title={addedSongIds.has(song.id) ? 'Already added' : addingSongId === song.id ? 'Adding to playlist' : 'Add to playlist'}
 							>
 								<Icon name={addedSongIds.has(song.id) ? 'check' : 'plus'} size={16} />
 							</button>
@@ -502,13 +502,12 @@
 							{#if !onadd}
 								<button
 									class="row-action"
-									disabled={blockedSong}
 									onclick={(event) => {
 										event.stopPropagation();
 										addSongsToPlaylist([song], song.title);
 									}}
 									aria-label="Add {song.title} to a playlist"
-									title={blockedSong ? 'Blacklisted tracks cannot be added to playlists' : 'Add to playlist'}
+									title="Add to playlist"
 								>
 									<Icon name="plus" size={16} />
 								</button>

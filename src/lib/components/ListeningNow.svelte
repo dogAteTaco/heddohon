@@ -13,6 +13,7 @@
 	 * state, and the name and the picture are set under Settings, Account.
 	 */
 	import { avatarUrl, listeners } from '#lib/client/listeners.svelte.ts';
+	import { dismissOnBackdrop } from '#lib/client/dialog-backdrop.ts';
 	import { player } from '#lib/client/player.svelte.ts';
 	import type { Listener } from '#lib/server/listening.ts';
 	import type { BackendKind } from '#lib/types.ts';
@@ -153,18 +154,14 @@
 	</button>
 {/if}
 
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog
 	bind:this={dialog}
+	use:dismissOnBackdrop={() => (listeners.open = false)}
 	class="listening hh-glass"
 	aria-labelledby="listening-title"
 	style:--anchor-right="{anchor.right}px"
 	style:--anchor-bottom="{anchor.bottom}px"
 	onclose={() => (listeners.open = false)}
-	onclick={(event) => {
-		// The pane fills the dialog, so a press that lands on the dialog itself is on the backdrop.
-		if (event.target === dialog) listeners.open = false;
-	}}
 >
 	<div class="pane">
 		<header>

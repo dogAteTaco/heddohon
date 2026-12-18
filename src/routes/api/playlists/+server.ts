@@ -3,7 +3,6 @@ import type { RequestHandler } from './$types';
 import { backendFor, UpstreamError } from '#lib/server/backends/index.ts';
 import { refusedCredential } from '#lib/server/library.ts';
 import { withPlaylistCovers } from '#lib/server/playlist-covers.ts';
-import { blacklistedSongIds } from '#lib/server/blacklist.ts';
 
 const MAX_NAME = 200;
 const MAX_SONGS = 1000;
@@ -40,11 +39,6 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 
 	try {
 		const backend = backendFor(session.account.backend);
-		const blocked = await blacklistedSongIds(
-			{ backend, credential: session.credential, accountId: session.account.id },
-			songIds
-		);
-		if (blocked.size > 0) error(409, 'Blacklisted tracks cannot be added to a playlist');
 		const id = await backend.createPlaylist(session.credential, name, songIds);
 		return json({ id, name, added: songIds.length }, { status: 201 });
 	} catch (err) {

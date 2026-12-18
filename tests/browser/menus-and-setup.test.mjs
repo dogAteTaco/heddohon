@@ -20,6 +20,29 @@ describe('the menu on a right click', () => {
 	const names = (page) => menu(page).getByRole('menuitem').allTextContents().then((all) => all.map((text) => text.trim()));
 	const playing = (page) => page.waitForFunction(() => [...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 0));
 
+	test('the playlist picker closes on the backdrop but not on an inside press or drag', async () => {
+		const { page, problems } = await watchedPage();
+		try {
+			await page.goto(app.url + '/albums/al1', { waitUntil: 'networkidle' });
+			await page.locator('.track').first().getByRole('button', { name: 'Add Song 1a to a playlist' }).click();
+			const dialog = page.locator('dialog.picker');
+			await dialog.locator('input').fill('Keep this');
+			assert.equal(await dialog.evaluate((node) => node.open), true);
+			const box = await dialog.boundingBox();
+			assert.ok(box);
+			await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+			await page.mouse.down();
+			await page.mouse.move(2, 2);
+			await page.mouse.up();
+			assert.equal(await dialog.evaluate((node) => node.open), true);
+			await page.mouse.click(2, 2);
+			await page.waitForFunction(() => !document.querySelector('dialog.picker')?.open);
+		} finally {
+			await page.close();
+		}
+		assert.deepEqual(problems, []);
+	});
+
 	test('an album cover can be refreshed from its tracks without using the cached image', async () => {
 		const { page, problems } = await watchedPage();
 		subsonic.state.coverColors.set('al-19', [30, 30, 30]);

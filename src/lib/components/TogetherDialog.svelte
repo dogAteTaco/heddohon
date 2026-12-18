@@ -7,6 +7,7 @@
 	 * to, for a member adding from the app.
 	 */
 	import { together } from '#lib/client/together.svelte.ts';
+	import { dismissOnBackdrop } from '#lib/client/dialog-backdrop.ts';
 	import Icon from './Icon.svelte';
 
 	let dialog = $state<HTMLDialogElement | null>(null);
@@ -36,7 +37,7 @@
 	);
 </script>
 
-<dialog bind:this={dialog} onclose={() => (together.open = false)} onclick={(event) => { if (event.target === dialog) together.open = false; }} class="together hh-glass" aria-labelledby="together-title">
+<dialog bind:this={dialog} use:dismissOnBackdrop={() => (together.open = false)} onclose={() => (together.open = false)} class="together hh-glass" aria-labelledby="together-title">
 	{#if together.party}
 		<header>
 			<div>

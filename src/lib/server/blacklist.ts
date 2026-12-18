@@ -12,17 +12,6 @@ export async function blacklistedArtistIds(ctx: LibraryContext): Promise<Set<str
 	return new Set(artists.filter((artist) => artist.blacklisted).map((artist) => artist.id));
 }
 
-/** Blacklisted tracks among the given ids, including tracks by blacklisted artists. */
-export async function blacklistedSongIds(ctx: LibraryContext, ids: string[]): Promise<Set<string>> {
-	if (!ctx.backend.setBlacklisted || ids.length === 0) return new Set();
-	const [songs, artists] = await Promise.all([ctx.backend.getSongs(ctx.credential, ids), blacklistedArtistIds(ctx)]);
-	return new Set(
-		songs
-			.filter((song) => song.blacklisted === true || (song.artistId !== null && artists.has(song.artistId)))
-			.map((song) => song.id)
-	);
-}
-
 /** Removes blacklisted songs and songs credited to blacklisted artists. */
 export function excludingBlacklistedSongs(
 	songs: Song[],

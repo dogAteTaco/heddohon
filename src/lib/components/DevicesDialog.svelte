@@ -11,6 +11,7 @@
 	 * the time shown is then worked out from the start.
 	 */
 	import { remote } from '#lib/client/remote.svelte.ts';
+	import { dismissOnBackdrop } from '#lib/client/dialog-backdrop.ts';
 	import { player } from '#lib/client/player.svelte.ts';
 	import { formatDuration } from '#lib/client/format.ts';
 	import Cover from './Cover.svelte';
@@ -42,7 +43,7 @@
 		new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 </script>
 
-<dialog bind:this={dialog} onclose={() => (remote.open = false)} onclick={(event) => { if (event.target === dialog) remote.open = false; }} class="devices hh-glass" aria-labelledby="devices-title">
+<dialog bind:this={dialog} use:dismissOnBackdrop={() => (remote.open = false)} onclose={() => (remote.open = false)} class="devices hh-glass" aria-labelledby="devices-title">
 	<header>
 		<div>
 			<h2 id="devices-title">Devices</h2>
